@@ -25,7 +25,7 @@ export interface BillingHooks {
 // the entitlement is committed; a failure here never fails the Stripe webhook.
 export const billingHooks: BillingHooks = {
   async onProActivated(ctx) {
-    // Example: send a confirmation email (dev: captured to console; prod: Resend).
+    // Example: send a confirmation email (dev: captured to console; prod: Flowmails).
     // 已知限制：webhook 无请求上下文可协商语言，而 user 表未持久化 locale 偏好，只能
     // 固定 'en'（zh 用户也收英文确认邮件）。要修：给 user 表加 locale 列（注册/切换语言
     // 时落库），此处改读 ctx 用户的存量偏好。

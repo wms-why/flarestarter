@@ -81,7 +81,6 @@
 	"vars": {
 		"BETTER_AUTH_SECRET": "",
 		"BETTER_AUTH_URL": "",
-		"RESEND_API_KEY": "",
 		"EMAIL_FROM": "",
 		// 邮件服务商开关：resend（默认）| flowmails。选 flowmails 时用
 		// EMAIL_FLOWMAILS_APIKEY，且 EMAIL_FROM 需是该 key 绑定域名下的地址。
@@ -112,7 +111,6 @@
 		"TURNSTILE_SITE_KEY": "",
 		"TURNSTILE_SECRET_KEY": "",
 		"SENTRY_DSN": "",
-		"RESEND_AUDIENCE_ID": ""
 	},
 	/**
 	 * Static Assets

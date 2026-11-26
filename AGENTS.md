@@ -4,7 +4,7 @@ Guide for AI coding agents (Claude Code, Codex, etc.) working in this repo.
 
 ## What this is
 
-FlareStarter — a Cloudflare-native SaaS starter on **TanStack Start + Cloudflare Workers**, with D1 (SQLite) + KV, Drizzle ORM, better-auth, Stripe, Resend or Flowmails for email, and Tailwind v4. Clone it and build your product on top.
+FlareStarter — a Cloudflare-native SaaS starter on **TanStack Start + Cloudflare Workers**, with D1 (SQLite) + KV, Drizzle ORM, better-auth, Stripe, Flowmails for email, and Tailwind v4. Clone it and build your product on top.
 
 ## Structure
 
@@ -21,7 +21,7 @@ FlareStarter — a Cloudflare-native SaaS starter on **TanStack Start + Cloudfla
 - **i18n:** `src/features/i18n/dictionaries/en.ts` + `zh.ts` must be structurally identical (`zh` is typed `Dict = typeof en`). Add every key to both.
 - **DB:** Drizzle + D1 migrations — `pnpm db:generate` then `pnpm db:migrate:local`; register new tables in `src/db/schema.ts`.
 - **No mock, graceful degradation:** optional integrations (email, Stripe, Turnstile, Sentry) switch off when their env keys are absent — keep that behavior. (Cloudflare Web Analytics needs no key: Cloudflare injects the beacon at the edge.) Google Analytics 4 is the one build-time switch: `GA_MEASUREMENT_ID` is inlined by Vite, and when it is blank `vite.config.ts` aliases the GA loader to a no-op stub so no GA code reaches the bundle.
-- **Email providers:** `EMAIL_PROVIDER` picks `resend` (default) or `flowmails`; only that provider's key (`RESEND_API_KEY` / `EMAIL_FLOWMAILS_APIKEY`) is read, and there is no fallback between them. `src/features/email/provider.ts` owns the selection, key lookup and `EMAIL_FROM` parsing — extend it there rather than branching at call sites.
+- **Email provider:** Flowmails only (`EMAIL_FLOWMAILS_APIKEY`); `src/features/email/provider.ts` owns the key lookup and `EMAIL_FROM` parsing — extend it there rather than branching at call sites.
 - **Feature switches gate visibility *and* entry points.** `CREDITS_ENABLED` (`src/features/credits/credits-switch.ts`) is the template. If your feature touches credits — or has a switch of its own — it must answer the switch on **both** sides:
   - **Visibility:** every surface it renders (route, nav item, dashboard card, account-page section, admin stat card, i18n label) checks `isCreditsEnabled(env)` / the `creditsEnabled` flag from the root loader and renders **nothing** when off. Client components read the flag from `rootRoute.useLoaderData()`; they must not import `@/lib/env` (it pulls in `cloudflare:workers`).
   - **Entry points:** every credits server fn calls `assertCreditsEnabled(env)` (credits) or gates through `assertCreditsAdmin` (admin) as its **first** statement, *after* auth so a non-admin still gets a 404. Hiding a button is not a boundary — a server fn is a network endpoint and can be called directly, which with the switch off would mint a `credit_account` row and leak ledger data for a feature the operator removed.

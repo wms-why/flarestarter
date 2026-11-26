@@ -57,14 +57,14 @@ test('a boolean-ish CREDITS_ENABLED is accepted', () => {
 })
 
 test('an unset or blank CREDITS_ENABLED stays silent', () => {
-  expect(validateEnv({ ...ok, RESEND_API_KEY: 're_x', CREDITS_ENABLED: '' })).toEqual({
+  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', CREDITS_ENABLED: '' })).toEqual({
     errors: [],
     warnings: [],
   })
 })
 
 test('a typo in CREDITS_ENABLED fails startup instead of silently hiding the feature', () => {
-  const r = validateEnv({ ...ok, RESEND_API_KEY: 're_x', CREDITS_ENABLED: 'flase' })
+  const r = validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', CREDITS_ENABLED: 'flase' })
   expect(r.errors).toEqual([expect.stringContaining('CREDITS_ENABLED must be true or false')])
 })
 
@@ -76,22 +76,22 @@ test('a boolean-ish AUTH_EMAIL_VERIFY is accepted', () => {
 })
 
 test('an unset or blank AUTH_EMAIL_VERIFY stays silent', () => {
-  expect(validateEnv({ ...ok, RESEND_API_KEY: 're_x' })).toEqual({ errors: [], warnings: [] })
-  expect(validateEnv({ ...ok, RESEND_API_KEY: 're_x', AUTH_EMAIL_VERIFY: '' })).toEqual({
+  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x' })).toEqual({ errors: [], warnings: [] })
+  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', AUTH_EMAIL_VERIFY: '' })).toEqual({
     errors: [],
     warnings: [],
   })
 })
 
 test('a typo in AUTH_EMAIL_VERIFY fails startup instead of silently meaning "on"', () => {
-  const r = validateEnv({ ...ok, RESEND_API_KEY: 're_x', AUTH_EMAIL_VERIFY: 'flase' })
+  const r = validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', AUTH_EMAIL_VERIFY: 'flase' })
   expect(r.errors).toEqual([expect.stringContaining('AUTH_EMAIL_VERIFY must be true or false')])
 })
 
-test('AUTH_EMAIL_VERIFY=true with no Resend warns — the switch cannot force it on', () => {
+test('AUTH_EMAIL_VERIFY=true with no key warns — the switch cannot force it on', () => {
   const r = validateEnv({ ...ok, AUTH_EMAIL_VERIFY: 'true' })
   expect(r.errors).toEqual([])
-  expect(r.warnings.some((w) => w.includes('AUTH_EMAIL_VERIFY') && w.includes('RESEND_API_KEY'))).toBe(true)
+  expect(r.warnings.some((w) => w.includes('AUTH_EMAIL_VERIFY') && w.includes('EMAIL_FLOWMAILS_APIKEY'))).toBe(true)
 })
 
 test('AUTH_EMAIL_VERIFY=false without Resend is exactly what was asked for — no warning', () => {
@@ -104,15 +104,14 @@ test('AUTH_EMAIL_VERIFY=false without Resend is exactly what was asked for — n
 // through a service the operator did not pick, so it fails startup outright.
 const FLOWMAILS_OK = { EMAIL_PROVIDER: 'flowmails', EMAIL_FLOWMAILS_APIKEY: 'fm_x', EMAIL_FROM: 'Support <hi@acme.dev>' }
 
-test('both provider ids are accepted, in any casing', () => {
-  expect(validateEnv({ ...ok, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_x' }).errors).toEqual([])
+test('flowmails provider id is accepted, in any casing', () => {
   expect(validateEnv({ ...ok, ...FLOWMAILS_OK }).errors).toEqual([])
   expect(validateEnv({ ...ok, ...FLOWMAILS_OK, EMAIL_PROVIDER: ' FlowMails ' }).errors).toEqual([])
 })
 
 test('a typo in EMAIL_PROVIDER is a hard error, not a silent fallback to resend', () => {
   const r = validateEnv({ ...ok, EMAIL_PROVIDER: 'flowmail' })
-  expect(r.errors.join()).toContain('EMAIL_PROVIDER must be one of resend, flowmails')
+  expect(r.errors.join()).toContain('EMAIL_PROVIDER must be one of flowmails')
 })
 
 test('a fully configured flowmails install is clean', () => {
@@ -138,13 +137,13 @@ test('the AUTH_EMAIL_VERIFY warning names the key of the selected provider', () 
   const r = validateEnv({ ...ok, AUTH_EMAIL_VERIFY: 'true', EMAIL_PROVIDER: 'flowmails', EMAIL_FROM: 'hi@acme.dev' })
   expect(r.warnings.some((w) => w.includes('AUTH_EMAIL_VERIFY') && w.includes('EMAIL_FLOWMAILS_APIKEY'))).toBe(true)
   // A Resend key does not satisfy a flowmails deployment.
-  const onlyResend = validateEnv({ ...ok, AUTH_EMAIL_VERIFY: 'true', EMAIL_PROVIDER: 'flowmails', EMAIL_FROM: 'hi@acme.dev', RESEND_API_KEY: 're_x' })
+  const onlyResend = validateEnv({ ...ok, AUTH_EMAIL_VERIFY: 'true', EMAIL_PROVIDER: 'flowmails', EMAIL_FROM: 'hi@acme.dev' })
   expect(onlyResend.warnings.some((w) => w.includes('EMAIL_FLOWMAILS_APIKEY'))).toBe(true)
 })
 
 test('an unset EMAIL_PROVIDER stays silent about flowmails even with its key present', () => {
-  // Not selecting flowmails is a legitimate Resend deployment.
-  expect(validateEnv({ ...ok, RESEND_API_KEY: 're_x', EMAIL_FLOWMAILS_APIKEY: 'fm_x' }))
+  // Unset provider defaults to flowmails.
+  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x' }))
     .toEqual({ errors: [], warnings: [] })
 })
 

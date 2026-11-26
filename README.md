@@ -55,8 +55,8 @@ Dark-first design with a terminal aesthetic. Every shot below is a real running 
 | **Auth** | Email/password with mandatory verification, password reset, and account deletion via [better-auth](https://better-auth.com). Google & GitHub OAuth that gracefully hide themselves when their env vars are unset. Sessions use D1 as source of truth with a cookie cache. |
 | **Billing** | Five interchangeable payment providers — **Stripe**, **Waffo Pancake**, **Creem**, **PayPal**, **Dodo Payments** — each enabled by one `BILLING_PROVIDERS` switch and gated on its own secrets. Tiers, prices, feature bullets and per-provider product ids all live in one config file (`src/features/billing/plans.ts`); the pricing page renders from it and the checkout page shows the order summary before letting the buyer pick a provider. Config-driven tiers (free / Pro / Enterprise) with idempotent, provider-agnostic webhooks, plan-gated routes, and an in-app "update your payment method" banner on failed renewals (retry emails left to the vendor) — see [billing](https://flarestarter.com/docs/features/billing). |
 | **Storage** | [R2](https://developers.cloudflare.com/r2/) object storage with a working avatar upload (validated, streamed back through a serving route since R2 isn't public). Zero-config locally via miniflare. The reference for any file-upload feature — see [storage](https://flarestarter.com/docs/features/storage). |
-| **Email** | [Resend](https://resend.com) or [Flowmails](https://flowmails.net) — pick one with `EMAIL_PROVIDER` — with string templates (React Email isn't usable on workerd). Missing API key? Emails are captured to the console so local dev never blocks. |
-| **Waitlist** | A complete pre-launch signup loop: a public signup page, Turnstile bot protection, an admin management page + CSV export, and automatic subscriber sync into a [Resend](https://resend.com) audience (gracefully skipped when unconfigured). |
+| **Email** | [Flowmails](https://flowmails.net) — with string templates (React Email isn't usable on workerd). Missing API key? Emails are captured to the console so local dev never blocks. |
+| **Waitlist** | A complete pre-launch signup loop: a public signup page, Turnstile bot protection, an admin management page + CSV export, (signups save to D1; export CSV from admin). |
 | **Changelog** | An in-app `/changelog` page — MDX-driven, per-locale, with a `published` flag — turning release notes into a real product page rather than just a `CHANGELOG.md` in the repo. |
 | **Sponsor** | A standalone `/sponsor` page demoing a real Stripe donation loop: **pure donation — unlocks nothing** (entitlement untouched). Both one-time and monthly are **amount-driven** (PWYW/custom amount, inline `price_data.recurring` — no pre-created Price IDs needed). One-time sponsorships also accept **WeChat Pay** (via Stripe's `wechat_pay` — no WeChat merchant account needed; presentment currency and a fixed FX rate live in config, and the USD equivalent is frozen at checkout — see the [billing docs](https://flarestarter.com/docs/features/billing)). GitHub thank-you **avatar wall grouped by amount tier**, with optional public message. Monthly subscriptions are cancellable via the Stripe portal. Webhook dispatched by metadata + idempotent recording. Degrades to a "not configured" state without a Stripe key. Customize via `src/features/sponsor/sponsor.config.ts` (amounts/tiers/toggles/thresholds) + i18n `sponsor.*` copy — no component edits needed. |
 | **Feedback** | Signed-in users submit feedback + a "my feedback" list (delete your own `open` items); an admin governance page drives status transitions (open/planned/shipped/closed) and one-line replies; admin-submitted items show a Pro badge (demoing `hasProAccess`). Also the **reference for adding your own feature**: a vertical slice exercising ownership filtering (`db/scope`), a pure function layer, both gate patterns, and dual-pool tests — see [feedback](https://flarestarter.com/docs/features/feedback). |
@@ -74,7 +74,7 @@ Dark-first design with a terminal aesthetic. Every shot below is a real running 
 - **[Cloudflare Workers](https://workers.cloudflare.com)** runtime, deployed via the `@cloudflare/vite-plugin`
 - **[D1](https://developers.cloudflare.com/d1/)** (SQLite) with **[Drizzle ORM](https://orm.drizzle.team)** + migrations
 - **[KV](https://developers.cloudflare.com/kv/)** for caching, **[R2](https://developers.cloudflare.com/r2/)** for object storage — wired end-to-end (validated upload + private serving route), with avatar upload as the reference
-- **[better-auth](https://better-auth.com)**, **[Stripe](https://stripe.com)**, **[Waffo](https://waffo.ai)**, **[Creem](https://creem.io)**, **[PayPal](https://paypal.com)**, **[Dodo Payments](https://dodopayments.com)**, **[Resend](https://resend.com)** or **[Flowmails](https://flowmails.net)** for email
+- **[better-auth](https://better-auth.com)**, **[Stripe](https://stripe.com)**, **[Waffo](https://waffo.ai)**, **[Creem](https://creem.io)**, **[PayPal](https://paypal.com)**, **[Dodo Payments](https://dodopayments.com)**, **[Flowmails](https://flowmails.net)** for email
 - **[Tailwind CSS v4](https://tailwindcss.com)**
 - **[Vitest](https://vitest.dev)** (Node unit tests + Workers/D1 integration tests via `@cloudflare/vitest-pool-workers`)
 
@@ -97,7 +97,7 @@ cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. Configure local env (copy the example and fill in what you need)
 cp .dev.vars.example .dev.vars
-#    Everything is optional locally — blank Stripe/Resend keys degrade
+#    Everything is optional locally — blank Stripe/Flowmails keys degrade
 #    gracefully (no billing, console-captured emails).
 
 # 4. Create the local D1 schema
@@ -129,9 +129,9 @@ src/
     auth/          # better-auth setup, middleware, social buttons
     billing/       # 4 payment providers, tier config, entitlements, webhooks, hooks
     storage/       # R2 object storage: validated upload + serving route (avatar)
-    email/         # Resend or Flowmails transport + string templates
-    waitlist/      # signup page + Turnstile + admin mgmt + CSV export + Resend audience sync
-    audience/      # Resend contacts/audience sync (reused by waitlist)
+    email/         # Flowmails transport + string templates
+    waitlist/      # signup page + Turnstile + admin mgmt + CSV export
+    audience/      # (removed)
     changelog/     # MDX-driven in-app changelog page (/changelog)
     sponsor/       # standalone sponsor page: one-time/monthly Stripe + GitHub thanks wall
     feedback/      # example feedback box: submit/list/admin governance — the teach-by-example slice
@@ -155,7 +155,7 @@ drizzle/           # generated SQL migrations (repo root, sibling of src/)
 See [`.dev.vars.example`](.dev.vars.example) for the full list. Locally everything is optional and degrades gracefully. For production, the required secrets and how to set them are documented in [deploy](https://flarestarter.com/docs/getting-started/deploy):
 
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (also drives canonical/sitemap origin) — **required**; validated at startup ([security](https://flarestarter.com/docs/platform/security))
-- `EMAIL_PROVIDER` (email provider — `resend` (default) or `flowmails`); `RESEND_API_KEY` / `EMAIL_FLOWMAILS_APIKEY` (only the selected provider's key is read — there is no fallback between them), `EMAIL_FROM` (blank → console-captured)
+- `EMAIL_PROVIDER` (email provider — `flowmails`); `EMAIL_FLOWMAILS_APIKEY`, `EMAIL_FROM` (blank → console-captured)
 - `GOOGLE_CLIENT_ID/SECRET`, `GITHUB_CLIENT_ID/SECRET` (optional social login)
 - `BILLING_PROVIDERS` (billing provider roster — `stripe,waffo,creem,paypal,dodo`; unset = all, each still secret-gated); `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`; `WAFFO_*`, `CREEM_*`, `PAYPAL_*`, `DODO_PAYMENTS_*` for the others. **Product ids live in `src/features/billing/plans.ts`**, not in env. `STRIPE_WECHAT_PAY_ENABLED` (optional — set `false` to turn off WeChat Pay on the sponsor page)
 - `ADMIN_EMAILS`

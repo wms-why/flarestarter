@@ -50,7 +50,7 @@ beforeAll(async () => {
 
 test('AUTH_EMAIL_VERIFY=false: sign-up issues a session and mails nothing', async () => {
   const db = createDb(env.DB)
-  const auth = createAuth({ ...AUTH_ENV, RESEND_API_KEY: 're_test', AUTH_EMAIL_VERIFY: 'false' }, db)
+  const auth = createAuth({ ...AUTH_ENV, EMAIL_FLOWMAILS_APIKEY: 'fm_test', AUTH_EMAIL_VERIFY: 'false' }, db)
   const email = 'switch-off@example.com'
   const mail = captureVerificationMail()
 
@@ -72,7 +72,7 @@ test('AUTH_EMAIL_VERIFY=false: sign-up issues a session and mails nothing', asyn
 
 test('AUTH_EMAIL_VERIFY unset (default true): sign-up mails a link and issues no session', async () => {
   const db = createDb(env.DB)
-  const auth = createAuth({ ...AUTH_ENV, RESEND_API_KEY: 're_test' }, db)
+  const auth = createAuth({ ...AUTH_ENV, EMAIL_FLOWMAILS_APIKEY: 'fm_test' }, db)
   const email = 'switch-default@example.com'
   const mail = captureVerificationMail()
 
@@ -122,7 +122,7 @@ test('a duplicate sign-up with verification off fails loudly (no account takeove
   // response. Off, the second signup must not quietly sign the person in — this
   // is also the code the register form surfaces as "email already exists".
   const db = createDb(env.DB)
-  const auth = createAuth({ ...AUTH_ENV, RESEND_API_KEY: 're_test', AUTH_EMAIL_VERIFY: 'false' }, db)
+  const auth = createAuth({ ...AUTH_ENV, EMAIL_FLOWMAILS_APIKEY: 'fm_test', AUTH_EMAIL_VERIFY: 'false' }, db)
   const email = 'switch-dup@example.com'
 
   await auth.api.signUpEmail({ body: { email, password: 'Password123!', name: 'First' } })

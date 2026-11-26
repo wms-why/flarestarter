@@ -7,7 +7,7 @@
  *      `false` and sign-up hands back a session, so the user lands in /app
  *      with no round trip through their inbox);
  *   2. the ability to deliver the link — an API key for the *selected*
- *      provider (`EMAIL_PROVIDER`, default Resend). Without it the mail
+ *      provider (`EMAIL_PROVIDER`). Without it the mail
  *      only reaches the dev log, so enforcing verification would lock every
  *      signup out permanently. That stays off, per the repo-wide
  *      "missing key → feature off" rule (see AGENTS.md).

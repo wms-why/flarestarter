@@ -46,8 +46,7 @@ const envSchema = z
 
     RESEND_API_KEY: optional,
     RESEND_AUDIENCE_ID: optional,
-    // 邮件服务商开关：resend（默认）| flowmails。选 flowmails 时用
-    // EMAIL_FLOWMAILS_APIKEY；两者互不回落，见 features/email/provider.ts。
+    // 邮件服务商：flowmails。
     EMAIL_PROVIDER: optional,
     EMAIL_FLOWMAILS_APIKEY: optional,
     EMAIL_FROM: optional,
@@ -148,8 +147,8 @@ const envSchema = z
     }
 
     // Same rule for the provider switch, and higher stakes: `EMAIL_PROVIDER=flowmail`
-    // resolving to the default "resend" would keep delivering verification mail
-    // through a different provider than the operator asked for — or, with no Resend
+    // resolving to flowmails would keep delivering verification mail
+    // through a different provider than the operator asked for
     // key, silently downgrade to the console. Hard-fail instead.
     if (env.EMAIL_PROVIDER && !isEmailProviderId(env.EMAIL_PROVIDER)) {
       ctx.addIssue({
@@ -209,13 +208,13 @@ export function validateEnv(
 
   // An explicitly chosen provider that cannot send is the same silent hole as
   // above, minus the AUTH_EMAIL_VERIFY hint. Only *explicit* choices are audited:
-  // an unset EMAIL_PROVIDER means "resend, if it happens to be configured".
+  // an unset EMAIL_PROVIDER means "flowmails".
   if (has('EMAIL_PROVIDER') && isEmailProviderId(raw.EMAIL_PROVIDER!)) {
     if (!emailApiKeyFor(emailProvider, raw)) {
       warnings.push(
         `EMAIL_PROVIDER is "${emailProvider}" but ${emailKeyVar} is not set — every email degrades to ` +
           'the console capture transport and is never delivered. ' +
-          `Set ${emailKeyVar}, or set EMAIL_PROVIDER=resend to go back to Resend.`,
+          `Set ${emailKeyVar}.`,
       )
     }
     // Flowmails has no shared test sender: `from` must be a bare address on the

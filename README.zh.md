@@ -55,8 +55,8 @@ FlareStarter 只交付能跑的东西：仓库里的每个功能都是真实实�
 | **认证** | 基于 [better-auth](https://better-auth.com) 的邮箱密码登录（强制邮箱验证）、找回密码、注销账号。Google 与 GitHub OAuth ——未配置环境变量时按钮自动隐藏（优雅降级）。会话以 D1 作为唯一数据源，并配合 cookie 缓存。 |
 | **计费** | 五家可互换的支付服务商——**Stripe**、**Waffo Pancake**、**Creem**、**PayPal**、**Dodo Payments**——每家由一个 `BILLING_PROVIDERS` 开关控制启停，并各自受密钥门控。档位、价格、功能点、以及每家在各周期上的商品 ID 全部收敛在一个配置文件（`src/features/billing/plans.ts`）里：定价页由它渲染，结账页先展示订单的价格与具体权益，再让买家挑支付商。配置驱动的三档（免费 / Pro / 企业版）、与服务商无关的幂等 webhook、基于套餐的路由守卫，续费扣款失败时在 app 内提示更新支付方式（重试邮件交给服务商）——见 [计费文档](https://flarestarter.com/docs/features/billing)。 |
 | **存储** | [R2](https://developers.cloudflare.com/r2/) 对象存储，内置完整的头像上传功能（包含类型与大小校验）。R2 存储桶默认非公开，图片通过服务端路由以流式代理返回。本地开发经 miniflare 零配置即可使用。这可用作后续所有文件上传功能的参考实现——见 [存储文档](https://flarestarter.com/docs/features/storage)。 |
-| **邮件** | [Resend](https://resend.com) 或 [Flowmails](https://flowmails.net)（用 `EMAIL_PROVIDER` 二选一）+ 字符串模板（React Email 在 workerd 上不可用）。如果没配 API key，邮件会直接打印到控制台，确保本地开发不会被卡住。 |
-| **等待列表 (Waitlist)** | 完整的 pre-launch 报名闭环：公开报名页、Turnstile 防刷、后台管理页 + CSV 导出，报名邮箱自动同步到 [Resend](https://resend.com) audience（未配 key 时优雅跳过）。 |
+| **邮件** | [Flowmails](https://flowmails.net) + 字符串模板（React Email 在 workerd 上不可用）。如果没配 API key，邮件会直接打印到控制台，确保本地开发不会被卡住。 |
+| **等待列表 (Waitlist)** | 完整的 pre-launch 报名闭环：公开报名页、Turnstile 防刷、后台管理页 + CSV 导出，报名邮箱保存到 D1，后台可导出 CSV。 |
 | **更新日志 (Changelog)** | MDX 驱动、按语言区分、带 `published` 开关的站内 `/changelog` 页——直接把版本记录做成产品页面，而不只是仓库里的 `CHANGELOG.md`。 |
 | **赞助 (Sponsor)** | 独立 `/sponsor` 页,演示真实 Stripe 收款闭环:**纯捐赠不解锁**（不碰 entitlement）。一次性与月度均为**金额驱动**（PWYW/自定义金额,通过 `price_data.recurring` 内联创建,无需预设 Price ID）。一次性赞助另提供**微信支付**（走 Stripe 的 `wechat_pay`,无需微信商户号;收款币种与固定汇率在 config 里配,USD 等值下单时冻结——见 [计费文档](https://flarestarter.com/docs/features/billing)）。GitHub 致谢头像墙**按金额分层展示**,支持公开留言。月度赞助可随时经 Stripe 门户取消。webhook 按 metadata 分流 + 幂等入库。未配 Stripe key 时显示「未配置」态（优雅降级）。定制赞助页改 `src/features/sponsor/sponsor.config.ts`（金额/档位/开关/阈值）与 i18n `sponsor.*` 文案,无需改组件。 |
 | **反馈箱 (Feedback)** | 登录用户提交反馈 +「我的反馈」列表（可删自己 `open` 状态的条目）；后台治理页做状态流转（open/planned/shipped/closed）与一句话回复；admin 提交的反馈带 Pro 徽章（演示 `hasProAccess`）。同时是**加你自己功能的教学范本**：一个纵向切片跑通归属过滤（`db/scope`）、纯函数层、两套门控与双池测试——见 [反馈文档](https://flarestarter.com/docs/features/feedback)。 |
@@ -74,7 +74,7 @@ FlareStarter 只交付能跑的东西：仓库里的每个功能都是真实实�
 - **[Cloudflare Workers](https://workers.cloudflare.com)** 运行时，经 `@cloudflare/vite-plugin` 部署
 - **[D1](https://developers.cloudflare.com/d1/)** (SQLite) + **[Drizzle ORM](https://orm.drizzle.team)** + 数据迁移
 - **[KV](https://developers.cloudflare.com/kv/)** 做缓存，**[R2](https://developers.cloudflare.com/r2/)** 做对象存储——已端到端接通（校验上传 + 私有服务路由），头像上传作参考实现
-- **[better-auth](https://better-auth.com)**、**[Stripe](https://stripe.com)**、**[Waffo](https://waffo.ai)**、**[Creem](https://creem.io)**、**[PayPal](https://paypal.com)**、**[Dodo Payments](https://dodopayments.com)**、邮件可选 **[Resend](https://resend.com)** 或 **[Flowmails](https://flowmails.net)**
+- **[better-auth](https://better-auth.com)**、**[Stripe](https://stripe.com)**、**[Waffo](https://waffo.ai)**、**[Creem](https://creem.io)**、**[PayPal](https://paypal.com)**、**[Dodo Payments](https://dodopayments.com)**、邮件 **[Flowmails](https://flowmails.net)**
 - **[Tailwind CSS v4](https://tailwindcss.com)**
 - **[Vitest](https://vitest.dev)**（Node 单测 + 经 `@cloudflare/vitest-pool-workers` 的 Workers/D1 集成测试）
 
@@ -96,7 +96,7 @@ cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. 配置本地环境变量 (复制示例，按需填写)
 cp .dev.vars.example .dev.vars
-# 本地一切都可选 —— Stripe/Resend key 留空会优雅降级
+# 本地一切都可选 —— Stripe/Flowmails key 留空会优雅降级
 # (无计费入口、邮件直接打印到控制台)。
 
 # 4. 建立本地 D1 表结构
@@ -128,9 +128,9 @@ src/
     auth/          # better-auth 配置、中间件、社交登录按钮
     billing/       # 4 家支付服务商、档位配置、权益控制、webhook、事件钩子
     storage/       # R2 对象存储：校验上传 + 服务路由 (如头像)
-    email/         # Resend / Flowmails 发送通道 + 字符串模板
-    waitlist/      # 报名页 + Turnstile + 后台管理 + CSV 导出 + Resend audience 同步
-    audience/      # Resend 联系人/受众同步（waitlist 复用，未来 newsletter）
+    email/         # Flowmails 发送通道 + 字符串模板
+    waitlist/      # 报名页 + Turnstile + 后台管理 + CSV 导出
+    audience/      # （已移除）
     changelog/     # MDX 驱动的站内更新日志页 (/changelog)
     sponsor/       # 独立赞助页:一次性/月度 Stripe 收款 + GitHub 致谢墙
     feedback/      # 示例反馈箱:提交/我的列表/后台治理 —— 加自己功能的教学范本
@@ -154,7 +154,7 @@ drizzle/           # 生成的 SQL 迁移文件（仓库根，与 src/ 同级）
 完整清单见 [`.dev.vars.example`](.dev.vars.example)。本地开发时一切可选，支持优雅降级。生产环境所需的 secrets 及配置方式见 [部署文档](https://flarestarter.com/docs/getting-started/deploy)：
 
 - `BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`（同时决定 canonical / sitemap origin）—— **必填**；启动时校验（见 [安全文档](https://flarestarter.com/docs/platform/security)）。
-- `EMAIL_PROVIDER`（邮件服务商：`resend` 默认，或 `flowmails`）；`RESEND_API_KEY` / `EMAIL_FLOWMAILS_APIKEY`（只读取所选服务商的 key，两者互不兜底）；`EMAIL_FROM`（留空则由控制台捕获）。
+- `EMAIL_PROVIDER`（邮件服务商：`flowmails`）；`EMAIL_FLOWMAILS_APIKEY`；`EMAIL_FROM`（留空则由控制台捕获）。
 - `GOOGLE_CLIENT_ID/SECRET`、`GITHUB_CLIENT_ID/SECRET`（可选社交登录）。
 - `BILLING_PROVIDERS`（计费服务商名单——`stripe,waffo,creem,paypal,dodo`；不设 = 各家全开，各家仍受密钥门控）；`STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`，其余几家的 `WAFFO_*`、`CREEM_*`、`PAYPAL_*`、`DODO_PAYMENTS_*`。**商品 ID 在 `src/features/billing/plans.ts` 里，不在环境变量中**。`STRIPE_WECHAT_PAY_ENABLED`（可选,设 `false` 关掉赞助页的微信支付入口）。
 - `ADMIN_EMAILS`（管理员邮箱）。

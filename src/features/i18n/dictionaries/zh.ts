@@ -211,7 +211,7 @@ export const zh: Dict = {
     f2Title: '计费', f2Body: 'Stripe 订阅与一次性终身买断，幂等 webhook 处理。',
     f3Title: '后台', f3Body: '角色管理、封禁、模拟登录，以及基于真实数据的仪表盘。',
     f4Title: '存储', f4Body: 'Cloudflare R2 对象存储，校验上传 + 私有服务路由。',
-    f5Title: '邮件', f5Body: 'Resend + 字符串模板；本地优雅降级到控制台。',
+    f5Title: '邮件', f5Body: 'Flowmails + 字符串模板；本地优雅降级到控制台。',
     f6Title: 'i18n', f6Body: '路径式中英双语路由，按语言生成 SEO。',
     f7Title: 'SEO', f7Body: 'sitemap、hreflang、canonical、OpenGraph、robots —— 按语言。',
     f8Title: '安全', f8Body: 'Turnstile、安全响应头、CSP、限流、启动期环境校验。',

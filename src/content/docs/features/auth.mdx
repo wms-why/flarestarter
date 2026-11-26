@@ -58,7 +58,7 @@ authClient.signUp.email({ email, password, name })
 **`AUTH_EMAIL_VERIFY` 只能关、不能开。** 判定条件是
 `AUTH_EMAIL_VERIFY !== false && 所选服务商的 key`:不设 = 默认开,但没配 key 时
 链接根本发不出去,强制验证会把每个新用户永久锁在门外,于是照样降级为关闭(并有启动告警)。
-key 取决于 `EMAIL_PROVIDER`(`resend` → `RESEND_API_KEY`,`flowmails` →
+key 取决于 `EMAIL_PROVIDER`(`flowmails` →
 `EMAIL_FLOWMAILS_APIKEY`);切换服务商时,这里跟着换,不用改代码。
 `AUTH_EMAIL_VERIFY=true` 却没配 key 时,`validateEnv` 会打印一条 warning 提醒这个开关是空转的。
 值只接受 `true`/`false`(也认 `1/0`、`on/off`、`yes/no`),写错(如 `flase`)会让**启动直接报错**,
