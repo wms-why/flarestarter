@@ -36,3 +36,4 @@ playwright-report/
 
 # Claude Code session config (local)
 .claude/
+.worktrees
