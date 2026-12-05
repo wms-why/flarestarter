@@ -287,3 +287,53 @@ test('a listed provider that is merely unconfigured does not also get the produc
   expect(r.warnings[0]).toContain('STRIPE_SECRET_KEY')
   expect(r.warnings[0]).not.toContain('product ids')
 })
+
+// ── RUST_CORE_* ─────────────────────────────────────────────────────────────
+const RUST_SECRET = 'a'.repeat(32)
+
+test('an unset or blank RUST_CORE_ENABLED stays silent', () => {
+  expect(validateEnv({ ...ok, RUST_CORE_ENABLED: '' }).errors).toEqual([])
+  expect(validateEnv(ok).errors).toEqual([])
+})
+
+test('a fully configured Rust core is accepted', () => {
+  expect(
+    validateEnv({
+      ...ok,
+      RUST_CORE_ENABLED: 'true',
+      RUST_CORE_BASE_URL: 'http://flarestarter-core.internal:8080',
+      RUST_CORE_HMAC_SECRET: RUST_SECRET,
+    }).errors,
+  ).toEqual([])
+})
+
+test('RUST_CORE_ENABLED=true without an address or secret fails startup', () => {
+  const r = validateEnv({ ...ok, RUST_CORE_ENABLED: 'true' })
+  expect(r.errors).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('RUST_CORE_BASE_URL is required'),
+      expect.stringContaining('RUST_CORE_HMAC_SECRET must be at least 32 characters'),
+    ]),
+  )
+})
+
+test('a non-URL or short secret is refused when the switch is on', () => {
+  const r = validateEnv({
+    ...ok,
+    RUST_CORE_ENABLED: 'true',
+    RUST_CORE_BASE_URL: 'flarestarter-core.internal',
+    RUST_CORE_HMAC_SECRET: 'short',
+  })
+  expect(r.errors).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('must be an absolute http(s) URL'),
+      expect.stringContaining('at least 32'),
+    ]),
+  )
+})
+
+test('a typo in RUST_CORE_ENABLED fails startup rather than silently staying off', () => {
+  expect(validateEnv({ ...ok, RUST_CORE_ENABLED: 'yes please' }).errors).toEqual([
+    expect.stringContaining('RUST_CORE_ENABLED must be true or false'),
+  ])
+})

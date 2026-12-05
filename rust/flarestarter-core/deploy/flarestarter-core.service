@@ -1,0 +1,43 @@
+[Unit]
+Description=flarestarter-core (Turso job queue + R2 objects for the Workers app)
+Documentation=https://github.com/<owner>/<repo>/blob/main/rust/flarestarter-core/deploy/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=flarestarter
+Group=flarestarter
+# The listener binder is loopback only (http.bind = 127.0.0.1:8080); cloudflared
+# is the sole ingress. Nothing here needs a privileged port.
+ExecStart=/usr/local/bin/flarestarter-core serve
+Environment=RUST_LOG=info
+# The config path is also the default; spelled out so `systemctl cat` shows it.
+Environment=CORE_CONFIG=/etc/flarestarter-core/config.toml
+WorkingDirectory=/var/lib/flarestarter-core
+
+Restart=always
+RestartSec=2
+# SIGTERM makes the process stop claiming, drain its batch, then exit.
+KillSignal=SIGTERM
+TimeoutStopSec=90
+
+# Hardening. The process reads one config file, writes one libSQL file (or none,
+# with a remote Turso), and talks to the network.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/flarestarter-core
+
+[Install]
+WantedBy=multi-user.target

@@ -24,7 +24,13 @@
     "db:migrate:staging": "wrangler d1 migrations apply $(node scripts/db-name.mjs --env staging) --env staging --remote",
     "db:migrate:prod": "wrangler d1 migrations apply $(node scripts/db-name.mjs --env production) --env production --remote",
     "db:seed:local": "wrangler d1 execute $(node scripts/db-name.mjs) --local --file=./scripts/seed.sql",
-    "db:reset:local": "rm -rf .wrangler/state/v3/d1 && pnpm db:migrate:local && pnpm db:seed:local"
+    "db:reset:local": "rm -rf .wrangler/state/v3/d1 && pnpm db:migrate:local && pnpm db:seed:local",
+    "dev:core": "cd rust/flarestarter-core && cargo run -p flarestarter-core",
+    "core:migrate": "cd rust/flarestarter-core && cargo run -p flarestarter-core -- migrate",
+    "core:secret": "cd rust && cargo run -q -p flarestarter-core -- gen-secret",
+    "core:build": "cd rust && cargo build --release -p flarestarter-core",
+    "core:test": "cd rust && cargo test",
+    "core:lint": "cd rust && cargo fmt --all --check && cargo clippy --all-targets -- -D warnings"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "^1.63.1",

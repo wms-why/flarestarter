@@ -111,6 +111,19 @@
 		"TURNSTILE_SITE_KEY": "",
 		"TURNSTILE_SECRET_KEY": "",
 		"SENTRY_DSN": "",
+		// ── Rust core (src/features/rust) ─────────────────────────────────────
+		// Optional long-lived Rust process (Turso queue + R2 objects). Off by
+		// default: nothing renders and nothing is called until you install it.
+		// See /docs/platform/rust-core for the tunnel + VPC binding setup.
+		"RUST_CORE_ENABLED": "",
+		// Where the core is: http://flarestarter-core.internal:8080 behind the
+		// tunnel, or http://127.0.0.1:8080 locally (pnpm dev:core).
+		"RUST_CORE_BASE_URL": "",
+		// Must match one of the core's [http] hmac_secrets. Use a secret in
+		// production: `wrangler secret put RUST_CORE_HMAC_SECRET`.
+		"RUST_CORE_HMAC_SECRET": "",
+		// Per-request budget in ms. Blank = 10000.
+		"RUST_CORE_TIMEOUT_MS": "",
 	},
 	/**
 	 * Static Assets
@@ -122,6 +135,22 @@
 	 * https://developers.cloudflare.com/workers/wrangler/configuration/#service-bindings
 	 */
 	// "services": [  {   "binding": "MY_SERVICE",   "service": "my-service"  } ]
+	/**
+	 * Workers VPC — the Rust core's transport (see /docs/platform/rust-core).
+	 *
+	 * `cloudflared` on the VPS dials *out* to Cloudflare, so the origin never gets
+	 * a public hostname or an open port. A VPC network binding is a Fetcher:
+	 * `env.RUST_CORE.fetch()` routes through that tunnel, and the URL only names
+	 * the private host (`http://flarestarter-core.internal:8080` — an /etc/hosts
+	 * entry on the VPS). Without the binding, the client falls back to a plain
+	 * `fetch()` against RUST_CORE_BASE_URL, which is how local dev works.
+	 *
+	 * Uncomment and set the tunnel id to enable it. Named environments do NOT
+	 * inherit this block; repeat it inside env.staging / env.production.
+	 */
+	// "vpc_networks": [
+	// 	{ "binding": "RUST_CORE", "tunnel_id": "<tunnel-uuid>", "remote": true }
+	// ],
 	/**
 	 * Named Environments (staging / production)
 	 * Note: Named environments do NOT inherit top-level bindings in wrangler,

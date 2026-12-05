@@ -86,6 +86,12 @@ const envSchema = z
     TURNSTILE_SITE_KEY: optional,
     TURNSTILE_SECRET_KEY: optional,
     SENTRY_DSN: optional,
+    // Rust core (features/rust). Off unless RUST_CORE_ENABLED is truthy; the
+    // rules below then demand an address and a usable secret.
+    RUST_CORE_ENABLED: optional,
+    RUST_CORE_BASE_URL: optional,
+    RUST_CORE_HMAC_SECRET: optional,
+    RUST_CORE_TIMEOUT_MS: optional,
   })
   .superRefine((env, ctx) => {
     // OAuth: half a pair is always a misconfiguration.
@@ -143,6 +149,42 @@ const envSchema = z
         code: 'custom',
         path: ['CREDITS_ENABLED'],
         message: `CREDITS_ENABLED must be true or false (got "${env.CREDITS_ENABLED}")`,
+      })
+    }
+
+    // Rust core: switched on means it has to be reachable and signable. Left
+    // unchecked, `RUST_CORE_ENABLED=true` with no secret would boot fine and then
+    // 500 the admin page on every visit, which reads as "the core is down".
+    if (parseBoolSwitch(env.RUST_CORE_ENABLED) === true) {
+      const baseUrl = env.RUST_CORE_BASE_URL?.trim() ?? ''
+      if (!baseUrl) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RUST_CORE_BASE_URL'],
+          message: 'RUST_CORE_BASE_URL is required when RUST_CORE_ENABLED is true',
+        })
+      } else if (!/^https?:\/\/\S+$/i.test(baseUrl)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RUST_CORE_BASE_URL'],
+          message: `RUST_CORE_BASE_URL must be an absolute http(s) URL (got "${baseUrl}")`,
+        })
+      }
+      const secret = env.RUST_CORE_HMAC_SECRET ?? ''
+      if (secret.trim().length < 32) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RUST_CORE_HMAC_SECRET'],
+          message:
+            'RUST_CORE_HMAC_SECRET must be at least 32 characters when RUST_CORE_ENABLED is true ' +
+            '(generate one with `flarestarter-core gen-secret`)',
+        })
+      }
+    } else if (env.RUST_CORE_ENABLED && parseBoolSwitch(env.RUST_CORE_ENABLED) === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RUST_CORE_ENABLED'],
+        message: `RUST_CORE_ENABLED must be true or false (got "${env.RUST_CORE_ENABLED}")`,
       })
     }
 

@@ -1,0 +1,57 @@
+[workspace]
+members = ["flarestarter-core"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+
+# A Cargo workspace, deliberately outside the pnpm workspace: `rust/` is a
+# long-lived process, not a Worker and not a deployable of the pnpm graph.
+# `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings` and
+# `cargo test` run from here and cover every crate.
+[workspace.dependencies]
+anyhow = "1"
+async-trait = "0.1"
+axum = "0.8"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+hex = "0.4"
+hmac = "0.12"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1", "http2"] }
+hyper-rustls = { version = "0.27", default-features = false, features = [
+    "http1",
+    "http2",
+    "ring",
+    "tls12",
+    "webpki-roots",
+] }
+hyper-util = { version = "0.1", features = ["client", "client-legacy", "http1", "http2", "tokio"] }
+# Turso speaks the libSQL wire protocol. `remote` is what makes one database
+# reachable from several core instances; `core` keeps the local-file path for
+# development and tests.
+libsql = { version = "0.10", default-features = false, features = [
+    "core",
+    "remote",
+    "tls",
+] }
+percent-encoding = "2"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+thiserror = "2"
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+toml = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "timeout", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+uuid = { version = "1", features = ["serde", "v4", "v7"] }

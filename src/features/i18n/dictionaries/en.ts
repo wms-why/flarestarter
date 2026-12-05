@@ -191,6 +191,19 @@ export const en = {
     feedbackAdmin: 'All Feedback', feedbackSub: 'Every submission, with status controls and replies.',
     adminNotePlaceholder: 'Optional reply shown to the submitter', save: 'Save', saved: 'Saved.',
   },
+  rust: {
+    navRust: 'Rust core',
+    title: 'Rust core',
+    sub: 'Health, Turso queue depth and the newest jobs from the long-lived Rust process behind the tunnel.',
+    version: 'Version', uptime: 'Uptime', database: 'Database', objectStore: 'Object store',
+    queue: 'Queue', pending: 'Pending', sending: 'Sending', succeeded: 'Succeeded', failed: 'Failed',
+    recentJobs: 'Newest jobs', jobsEmpty: 'No jobs yet.',
+    jobId: 'Job', kind: 'Kind', status: 'Status', attempts: 'Attempts', created: 'Created',
+    enabled: 'Enabled', disabled: 'Disabled', uptimeSeconds: '{n}s',
+    unreachableTitle: 'Cannot reach the Rust core',
+    unreachableBody:
+      'The tunnel, the process or the shared secret is not right. The classified reason is below — see /docs/platform/rust-core.',
+  },
   marketing: {
     navFeatures: 'Features', navPricing: 'Pricing', navDocs: 'Docs', navChangelog: 'Changelog',
     githubStar: 'Star on GitHub',

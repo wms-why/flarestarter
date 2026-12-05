@@ -1,0 +1,115 @@
+//! Request authentication: one middleware, one credential kind.
+//!
+//! Every `/api/v1/*` request must carry a valid HMAC signature (see
+//! `signature.rs`). There is no bearer token and no second scheme: the Worker is
+//! the only intended caller, it has the secret, and a second accepted credential
+//! would double the surface for no gain.
+//!
+//! The middleware buffers the body first, because the signature covers
+//! `sha256(body)` — and then puts it back unchanged for the handler. That is
+//! also why the body limit is enforced here rather than only by axum's
+//! `DefaultBodyLimit`: a signature that cannot be verified without buffering
+//! must not be buffered without a cap.
+
+use std::sync::Arc;
+
+use axum::{
+    body::Body,
+    extract::{Request, State},
+    middleware::Next,
+    response::Response,
+};
+use chrono::Utc;
+
+use crate::{api::AppState, error::AppError};
+
+pub mod signature;
+
+pub use signature::{
+    body_sha256_hex, canonical_request_string, SignatureHeaders, SignatureVerifier, VerifyError,
+};
+
+/// Header names, spelled once.
+pub const SIGNATURE_HEADER: &str = "x-signature";
+pub const TIMESTAMP_HEADER: &str = "x-timestamp";
+pub const REQUEST_ID_HEADER: &str = "x-request-id";
+
+/// Verify the signature, then hand the (rebuilt) request to the handler.
+pub async fn require_signature(
+    State(state): State<Arc<AppState>>,
+    request: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    let (parts, body) = request.into_parts();
+
+    // Cheap rejection before buffering anything: a declared length over the cap
+    // is refused without reading a byte.
+    if let Some(declared) = parts
+        .headers
+        .get(axum::http::header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+    {
+        if declared > state.max_body_bytes as u64 {
+            return Err(AppError::PayloadTooLarge(
+                "request body exceeds http.max_body_bytes".to_string(),
+            ));
+        }
+    }
+
+    let bytes = axum::body::to_bytes(body, state.max_body_bytes)
+        .await
+        .map_err(|_| {
+            AppError::PayloadTooLarge("request body exceeds http.max_body_bytes".to_string())
+        })?;
+
+    let header = |name: &str| {
+        parts
+            .headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+    };
+
+    let uri = parts.uri.clone();
+    let outcome = state.verifier.verify(
+        SignatureHeaders {
+            signature: header(SIGNATURE_HEADER),
+            timestamp: header(TIMESTAMP_HEADER),
+            request_id: header(REQUEST_ID_HEADER),
+        },
+        parts.method.as_str(),
+        uri.path(),
+        uri.query().unwrap_or(""),
+        &bytes,
+        Utc::now(),
+    );
+
+    if let Err(reason) = outcome {
+        // The caller gets one opaque 401; the operator gets the reason. Logging
+        // is safe: no header value, no secret and no body is included.
+        tracing::warn!(
+            reason = %reason,
+            method = %parts.method,
+            path = %uri.path(),
+            "rejected a request with an invalid signature"
+        );
+        return Err(AppError::Unauthorized);
+    }
+
+    let request = Request::from_parts(parts, Body::from(bytes));
+    Ok(next.run(request).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_names_are_lowercase_for_the_wire() {
+        // HTTP/2 lowercases them anyway; asserting here keeps the client and the
+        // server from drifting apart on a case-sensitive lookup.
+        for name in [SIGNATURE_HEADER, TIMESTAMP_HEADER, REQUEST_ID_HEADER] {
+            assert_eq!(name, name.to_ascii_lowercase());
+        }
+    }
+}

@@ -22,6 +22,19 @@ AUTH_EMAIL_VERIFY=
 # 账户页区块和管理端统计；数据层（webhook、cron 补发）照常运行，不会丢账。
 # 设为 true 才启用。详见 docs/features/credits.mdx。
 CREDITS_ENABLED=
+# ── Rust core（可选，见 docs/platform/rust-core）──────────────────────────────
+# 常驻 Rust 进程：Turso 任务队列 + R2 对象。留空 = 关闭：不显示任何界面、
+# 不发任何请求。本地启用：`cd rust && cp flarestarter-core/config.toml.example
+# flarestarter-core/config.toml`（填好 hmac_secrets），另开终端 `pnpm dev:core`，
+# 然后把下面三个值填上。
+#   RUST_CORE_ENABLED=true
+#   RUST_CORE_BASE_URL=http://127.0.0.1:8080
+#   RUST_CORE_HMAC_SECRET=<与 core 的 [http] hmac_secrets 一致，32+ 字符>
+# 生产用 `wrangler secret put RUST_CORE_HMAC_SECRET`，地址填隧道后面的内网域名。
+RUST_CORE_ENABLED=
+RUST_CORE_BASE_URL=
+RUST_CORE_HMAC_SECRET=
+RUST_CORE_TIMEOUT_MS=
 # Social OAuth — blank hides that provider's button
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=

@@ -44,6 +44,7 @@ import { Route as Char123LocaleChar125authVerifyEmailRouteImport } from './route
 import { Route as Char123LocaleChar125AdminIndexRouteImport } from './routes/{-$locale}/admin/index'
 import { Route as Char123LocaleChar125AdminCreditsRouteImport } from './routes/{-$locale}/admin/credits'
 import { Route as Char123LocaleChar125AdminFeedbackRouteImport } from './routes/{-$locale}/admin/feedback'
+import { Route as Char123LocaleChar125AdminRustRouteImport } from './routes/{-$locale}/admin/rust'
 import { Route as Char123LocaleChar125AdminSponsorsRouteImport } from './routes/{-$locale}/admin/sponsors'
 import { Route as Char123LocaleChar125AdminUsersRouteImport } from './routes/{-$locale}/admin/users'
 import { Route as Char123LocaleChar125AdminWaitlistRouteImport } from './routes/{-$locale}/admin/waitlist'
@@ -246,6 +247,12 @@ const Char123LocaleChar125AdminFeedbackRoute =
     path: '/feedback',
     getParentRoute: () => Char123LocaleChar125AdminRouteRoute,
   } as any)
+const Char123LocaleChar125AdminRustRoute =
+  Char123LocaleChar125AdminRustRouteImport.update({
+    id: '/rust',
+    path: '/rust',
+    getParentRoute: () => Char123LocaleChar125AdminRouteRoute,
+  } as any)
 const Char123LocaleChar125AdminSponsorsRoute =
   Char123LocaleChar125AdminSponsorsRouteImport.update({
     id: '/sponsors',
@@ -330,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/{-$locale}/verify-email': typeof Char123LocaleChar125authVerifyEmailRoute
   '/{-$locale}/admin/credits': typeof Char123LocaleChar125AdminCreditsRoute
   '/{-$locale}/admin/feedback': typeof Char123LocaleChar125AdminFeedbackRoute
+  '/{-$locale}/admin/rust': typeof Char123LocaleChar125AdminRustRoute
   '/{-$locale}/admin/sponsors': typeof Char123LocaleChar125AdminSponsorsRoute
   '/{-$locale}/admin/users': typeof Char123LocaleChar125AdminUsersRoute
   '/{-$locale}/admin/waitlist': typeof Char123LocaleChar125AdminWaitlistRoute
@@ -373,6 +381,7 @@ export interface FileRoutesByTo {
   '/{-$locale}/verify-email': typeof Char123LocaleChar125authVerifyEmailRoute
   '/{-$locale}/admin/credits': typeof Char123LocaleChar125AdminCreditsRoute
   '/{-$locale}/admin/feedback': typeof Char123LocaleChar125AdminFeedbackRoute
+  '/{-$locale}/admin/rust': typeof Char123LocaleChar125AdminRustRoute
   '/{-$locale}/admin/sponsors': typeof Char123LocaleChar125AdminSponsorsRoute
   '/{-$locale}/admin/users': typeof Char123LocaleChar125AdminUsersRoute
   '/{-$locale}/admin/waitlist': typeof Char123LocaleChar125AdminWaitlistRoute
@@ -419,6 +428,7 @@ export interface FileRoutesById {
   '/{-$locale}/(auth)/verify-email': typeof Char123LocaleChar125authVerifyEmailRoute
   '/{-$locale}/admin/credits': typeof Char123LocaleChar125AdminCreditsRoute
   '/{-$locale}/admin/feedback': typeof Char123LocaleChar125AdminFeedbackRoute
+  '/{-$locale}/admin/rust': typeof Char123LocaleChar125AdminRustRoute
   '/{-$locale}/admin/sponsors': typeof Char123LocaleChar125AdminSponsorsRoute
   '/{-$locale}/admin/users': typeof Char123LocaleChar125AdminUsersRoute
   '/{-$locale}/admin/waitlist': typeof Char123LocaleChar125AdminWaitlistRoute
@@ -466,6 +476,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/verify-email'
     | '/{-$locale}/admin/credits'
     | '/{-$locale}/admin/feedback'
+    | '/{-$locale}/admin/rust'
     | '/{-$locale}/admin/sponsors'
     | '/{-$locale}/admin/users'
     | '/{-$locale}/admin/waitlist'
@@ -509,6 +520,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/verify-email'
     | '/{-$locale}/admin/credits'
     | '/{-$locale}/admin/feedback'
+    | '/{-$locale}/admin/rust'
     | '/{-$locale}/admin/sponsors'
     | '/{-$locale}/admin/users'
     | '/{-$locale}/admin/waitlist'
@@ -554,6 +566,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/(auth)/verify-email'
     | '/{-$locale}/admin/credits'
     | '/{-$locale}/admin/feedback'
+    | '/{-$locale}/admin/rust'
     | '/{-$locale}/admin/sponsors'
     | '/{-$locale}/admin/users'
     | '/{-$locale}/admin/waitlist'
@@ -833,6 +846,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LocaleChar125AdminFeedbackRouteImport
       parentRoute: typeof Char123LocaleChar125AdminRouteRoute
     }
+    '/{-$locale}/admin/rust': {
+      id: '/{-$locale}/admin/rust'
+      path: '/rust'
+      fullPath: '/{-$locale}/admin/rust'
+      preLoaderRoute: typeof Char123LocaleChar125AdminRustRouteImport
+      parentRoute: typeof Char123LocaleChar125AdminRouteRoute
+    }
     '/{-$locale}/admin/sponsors': {
       id: '/{-$locale}/admin/sponsors'
       path: '/sponsors'
@@ -895,6 +915,7 @@ declare module '@tanstack/react-router' {
 interface Char123LocaleChar125AdminRouteRouteChildren {
   Char123LocaleChar125AdminCreditsRoute: typeof Char123LocaleChar125AdminCreditsRoute
   Char123LocaleChar125AdminFeedbackRoute: typeof Char123LocaleChar125AdminFeedbackRoute
+  Char123LocaleChar125AdminRustRoute: typeof Char123LocaleChar125AdminRustRoute
   Char123LocaleChar125AdminSponsorsRoute: typeof Char123LocaleChar125AdminSponsorsRoute
   Char123LocaleChar125AdminUsersRoute: typeof Char123LocaleChar125AdminUsersRoute
   Char123LocaleChar125AdminWaitlistRoute: typeof Char123LocaleChar125AdminWaitlistRoute
@@ -907,6 +928,7 @@ const Char123LocaleChar125AdminRouteRouteChildren: Char123LocaleChar125AdminRout
       Char123LocaleChar125AdminCreditsRoute,
     Char123LocaleChar125AdminFeedbackRoute:
       Char123LocaleChar125AdminFeedbackRoute,
+    Char123LocaleChar125AdminRustRoute: Char123LocaleChar125AdminRustRoute,
     Char123LocaleChar125AdminSponsorsRoute:
       Char123LocaleChar125AdminSponsorsRoute,
     Char123LocaleChar125AdminUsersRoute: Char123LocaleChar125AdminUsersRoute,

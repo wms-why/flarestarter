@@ -1,0 +1,5 @@
+/target
+# Per-host configuration: holds the shared secret, the Turso token and the R2
+# credentials. `config.toml.example` is the committed template.
+/flarestarter-core/config.toml
+/flarestarter-core/data

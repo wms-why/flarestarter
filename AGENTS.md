@@ -31,6 +31,31 @@ FlareStarter — a Cloudflare-native SaaS starter on **TanStack Start + Cloudfla
 - **Routes:** after adding a route, run `pnpm build` before `pnpm typecheck` (the route tree is generated at build).
 - **Tests:** Vitest — node pool (`*.node.test.ts`) for pure logic, workers pool (`*.workers.test.ts`) for D1; the workers pool does NOT auto-apply migrations (hand-create tables in `beforeAll`).
 
+### Rust core（Turso + R2，可选）
+
+`rust/flarestarter-core` 是常驻进程，不在 pnpm workspace 里。Worker 通过 Cloudflare
+Tunnel 调用它：`cloudflared` 从 VPS 主动外连（零公网入口），Worker 侧走 Workers
+VPC binding（`vpc_networks`），每个请求带 HMAC 签名（`X-Signature` + `X-Timestamp`
++ `X-Request-Id`，±5 分钟窗口 + 重放去重）。完整契约（规范串、端点、错误码、队列
+语义）见 [Rust 内核](/docs/platform/rust-core)，部署见
+`rust/flarestarter-core/deploy/README.md`。
+
+要记住的四条：
+
+- **开关两侧都管。** `RUST_CORE_ENABLED` 默认关闭：`/admin/rust` 关闭时 404、导航
+  隐藏；每个 server fn 先 `assertAdmin()` 再 `assertRustEnabled(env)`，关闭时一个
+  字节都不签出去。规则同 `CREDITS_ENABLED`。
+- **签名契约有两份实现。** `src/features/rust/signature.ts` 与
+  `rust/flarestarter-core/src/auth/signature.rs` 共用同一个测试向量；改规范串必须
+  两边一起改，否则两边一起红。查询串按原样签名，不做重新编码。
+- **Turso 是唯一队列。** 终态写入必须带 `status = 'sending' AND attempts = ?` 守卫
+  （只守 status 会让过期租约覆盖新一次尝试）；handler 必须幂等（至少一次投递）。
+- **密钥与 payload 不进日志。** 客户端只看到 `401 unauthorized`，具体原因只写
+  `tracing`。
+
+门禁：`pnpm core:lint`（fmt + clippy -D warnings）与 `pnpm core:test`；更细的
+crate 规则见 `rust/AGENTS.md`。
+
 ## Commands
 
 ```bash
@@ -40,6 +65,11 @@ pnpm test                  # vitest run
 pnpm build             # vite build
 pnpm db:migrate:local  # apply D1 migrations locally
 pnpm deploy:prod       # CLOUDFLARE_ENV=production build + wrangler deploy (staging: deploy:staging)
+
+pnpm dev:core          # run the Rust core locally (needs rust/flarestarter-core/config.toml)
+pnpm core:lint         # cargo fmt --check + cargo clippy -D warnings
+pnpm core:test         # cargo test
+pnpm core:secret       # print a fresh RUST_CORE_HMAC_SECRET
 ```
 
 ## 本地约定

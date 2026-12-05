@@ -39,11 +39,17 @@ export const Route = createRootRoute({
       // `getPreferences` is a server fn, so the credits master switch rides along
       // with the theme instead of this route importing `@/lib/env` directly —
       // __root is bundled for the client too, and env pulls in `cloudflare:workers`.
-      const { theme, themeFromCookie, creditsEnabled } = await getPreferences()
+      const { theme, themeFromCookie, creditsEnabled, rustEnabled } = await getPreferences()
       const user = await getOptionalUser()
-      return { theme, themeFromCookie, user, creditsEnabled }
+      return { theme, themeFromCookie, user, creditsEnabled, rustEnabled }
     } catch {
-      return { theme: 'dark' as const, themeFromCookie: false, user: null, creditsEnabled: false }
+      return {
+        theme: 'dark' as const,
+        themeFromCookie: false,
+        user: null,
+        creditsEnabled: false,
+        rustEnabled: false,
+      }
     }
   },
   component: RootComponent,
