@@ -2,9 +2,12 @@ import { tierById, priceFor, formatUsd, annualSavingsPct, localize, type Interva
 // 非 React 路径：locale 由调用方传入（checkout 的 loader），只取 billing 一个切片，
 // 比 import 整份 `dictionaries`（含 email 文案）小一个数量级。组件里仍必须走 t()。
 // eslint-disable-next-line no-restricted-imports
-import { en as billingEn } from './i18n/en'
+import { en as billingEn, type Dict as BillingDict } from './i18n/en'
 // eslint-disable-next-line no-restricted-imports
 import { zh as billingZh } from './i18n/zh'
+import { normalizeLocale, type Locale } from '@/features/i18n/locale'
+
+const BILLING_DICTS: Record<Locale, BillingDict> = { en: billingEn, zh: billingZh }
 
 /**
  * Everything the checkout page needs to describe an order, computed once on the
@@ -33,7 +36,8 @@ export interface OrderSummary {
   roadmap: string[]
 }
 
-export function buildOrderSummary(tierId: string | null | undefined, interval: Interval, locale: 'en' | 'zh'): OrderSummary | null {
+export function buildOrderSummary(tierId: string | null | undefined, interval: Interval, locale: Locale | string): OrderSummary | null {
+  const loc = normalizeLocale(locale)
   const tier = tierById(tierId)
   if (!tier) return null
 
@@ -45,7 +49,7 @@ export function buildOrderSummary(tierId: string | null | undefined, interval: I
   const savingsPct = annualSavingsPct(tier)
 
   // 节奏后缀也是文案，跟 perMonth/perYear 共用一份字典，别在代码里写双语字面量。
-  const billing = locale === 'zh' ? billingZh : billingEn
+  const billing = BILLING_DICTS[loc]
   const cadence = (i: Interval): string => {
     if (tier.id === 'free') return ''
     return ` ${i === 'monthly' ? billing.billing.perMonth : billing.billing.perYear}`
@@ -56,8 +60,8 @@ export function buildOrderSummary(tierId: string | null | undefined, interval: I
 
   return {
     tierId: tier.id,
-    tierName: localize(tier.name, locale),
-    summary: localize(tier.summary, locale),
+    tierName: localize(tier.name, loc),
+    summary: localize(tier.summary, loc),
     featured: tier.featured,
     interval,
     amount: formatUsd(price.amountUsd),
@@ -69,7 +73,7 @@ export function buildOrderSummary(tierId: string | null | undefined, interval: I
         savingsPct: savingsPct,
       }
       : null,
-    benefits: tier.bullets.filter((b) => b.enabled).map((b) => localize(b.text as LocalizedText, locale)),
-    roadmap: tier.bullets.filter((b) => !b.enabled).map((b) => localize(b.text as LocalizedText, locale)),
+    benefits: tier.bullets.filter((b) => b.enabled).map((b) => localize(b.text as LocalizedText, loc)),
+    roadmap: tier.bullets.filter((b) => !b.enabled).map((b) => localize(b.text as LocalizedText, loc)),
   }
 }

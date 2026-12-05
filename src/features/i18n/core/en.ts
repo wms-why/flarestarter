@@ -2,6 +2,18 @@ import type { Widen } from '@/features/i18n/widen'
 
 export const en = {
   common: { appName: '{app}', toggleTheme: 'Toggle theme', language: 'Language', free: 'Free', pro: 'Pro', pageOf: 'Page {page} of {total}' },
+  errors: {
+    notFoundKicker: '// route not found',
+    notFoundTitle: 'Page not found',
+    notFoundBody: 'This route never shipped. Check the URL or head back to safe harbor.',
+    errorKicker: '// unexpected error',
+    errorTitle: 'Something went wrong',
+    errorBody: 'An unexpected error occurred. Try again, or head back to safe harbor.',
+    tryAgain: 'Try again',
+    backHome: 'Back to home',
+    pageNotFoundTitle: 'Page not found — {app}',
+    errorPageTitle: 'Something went wrong — {app}',
+  },
   chrome: {
     navDashboard: 'Dashboard',
     navAccount: 'Account',

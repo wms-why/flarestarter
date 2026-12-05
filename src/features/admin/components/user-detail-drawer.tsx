@@ -16,6 +16,7 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar'
 import { banExpiresInSeconds } from '@/features/admin/ban'
 import { initials } from '@/features/admin/components/user-table'
 import { fmtDate } from '@/lib/format-date'
+import { formatDate } from '@/features/i18n/format'
 import type { AdminUserRow } from '@/features/admin/getAdminUsers'
 import { Label } from '@/components/ui/label'
 
@@ -144,7 +145,7 @@ export function UserDetailDrawer({ row, open, onOpenChange, currentUserId, onCha
                   <PopoverTrigger asChild>
                     <Button variant="outline" className="justify-start font-normal">
                       {/* client-only (inside a user gesture), so local-time display is hydration-safe */}
-                      <CalendarIcon size={15} /> {expiry ? expiry.toLocaleDateString() : t('admin.banPermanent')}
+                      <CalendarIcon size={15} /> {expiry ? formatDate(expiry, locale) : t('admin.banPermanent')}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent>

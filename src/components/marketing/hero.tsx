@@ -38,16 +38,14 @@ function TerminalCard() {
 }
 
 export function Hero({ loggedIn }: { loggedIn: boolean }) {
-  const { t } = useTranslation()
+  const { t, tRich } = useTranslation()
 
   return (
     <section className="grid-bg grid items-center gap-9 px-5 md:px-7 py-14 md:grid-cols-2">
       <div className="flex flex-col gap-[18px]">
         <span className="kicker">// cloudflare-native saas starter</span>
         <h1 className="font-display text-[34px] font-semibold leading-[1.08] tracking-[-1.2px] sm:text-[42px]">
-          {t('marketing.heroTitlePre')}
-          <span className="text-primary">{t('marketing.heroTitleHl')}</span>
-          {t('marketing.heroTitlePost')}
+          {tRich('marketing.heroTitle')}
         </h1>
         <p className="m-0 max-w-[34em] text-base leading-relaxed text-fg-2">
           {t('marketing.heroSubtitle')}

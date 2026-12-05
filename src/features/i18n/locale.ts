@@ -6,8 +6,41 @@ export const locales = ['en', 'zh'] as const
 export type Locale = (typeof locales)[number]
 export const defaultLocale: Locale = 'en'
 
+/**
+ * 每个语言的展示与格式化元数据。
+ *
+ * `bcp47` 是显式给 `Intl` 用的——不要靠运行环境推断，浏览器/Worker 的默认
+ * 语言可能和页面语言不一致（那正是 SSR 与客户端渲染结果不同的老坑）。
+ * `ogLocale` 是 Open Graph 要的 `language_TERRITORY` 形态。
+ */
+export const LOCALE_META: Record<Locale, { label: string; bcp47: string; ogLocale: string }> = {
+  en: { label: 'English', bcp47: 'en-US', ogLocale: 'en_US' },
+  zh: { label: '中文', bcp47: 'zh-CN', ogLocale: 'zh_CN' },
+}
+
 export function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && (locales as readonly string[]).includes(value)
+}
+
+/** 把任意输入（路由参数、cookie、strings）归一成合法 Locale；不认识的回退默认。 */
+export function normalizeLocale(value: unknown): Locale {
+  if (isLocale(value)) return value
+  if (typeof value === 'string') {
+    const base = value.toLowerCase().split('-')[0]
+    if (isLocale(base)) return base
+  }
+  return defaultLocale
+}
+
+/** 从 URL pathname 猜当前语言（`/zh/...` → `zh`，其余 → 默认语言）。 */
+export function localeFromPathname(pathname: string): Locale {
+  const first = pathname.split('/')[1]
+  return isLocale(first) ? first : defaultLocale
+}
+
+/** 默认语言不带路径前缀；其余语言带 `/{locale}`。 */
+export function localeRouteParams(locale: Locale): { locale: Locale } | Record<string, never> {
+  return locale === defaultLocale ? {} : { locale }
 }
 
 /** 插值参数表。值允许显式 `undefined`——语义是「没传」，见 `interpolate()` 的注释。 */
@@ -70,7 +103,7 @@ function reportMissingKey(key: string): void {
 
 /** 按点路径取文案；缺失上报（DEV 抛错）；支持 {var} 插值（`{app}` 缺省可用）。 */
 export function translate<K extends TranslationKey>(
-  dict: Dict,
+  dict: Partial<Dict>,
   key: K,
   ...args: TranslationArgs<K>
 ): string {
@@ -85,13 +118,32 @@ export function translate<K extends TranslationKey>(
   return interpolate(value, params)
 }
 
-/** 从完整 href 上剥掉冗余的 /en 前缀，保留 query 和 hash——
+/**
+ * 剥掉**已注册** locale 的路径前缀，且只剥真实的语言段。
+ *
+ * 不能用 `/^\/[a-z]{2}/`：`/ai`、`/go`、`/ui` 这类两字母路由会被误伤。
+ * query/hash 不在这里处理（入参是 pathname）。
+ */
+export function stripLocalePrefix(pathname: string): string {
+  for (const locale of locales) {
+    const prefix = `/${locale}`
+    if (pathname === prefix || pathname === `${prefix}/`) return '/'
+    if (pathname.startsWith(`${prefix}/`)) return pathname.slice(prefix.length) || '/'
+  }
+  return pathname
+}
+
+/** 从完整 href 上剥掉冗余的默认语言前缀，保留 query 和 hash——
  *  规范化重定向用（`/en/pricing?ref=x` → `/pricing?ref=x`）。 */
 export function stripDefaultLocalePrefix(href: string): string {
-  const stripped = href.replace(/^\/en(?=[/?#]|$)/, '')
-  if (stripped === '') return '/'
-  if (stripped.startsWith('?') || stripped.startsWith('#')) return `/${stripped}`
-  return stripped
+  const prefix = `/${defaultLocale}`
+  if (href !== prefix && !href.startsWith(`${prefix}/`) && !href.startsWith(`${prefix}?`) && !href.startsWith(`${prefix}#`)) {
+    return href
+  }
+  const rest = href.slice(prefix.length)
+  if (rest === '') return '/'
+  if (rest.startsWith('?') || rest.startsWith('#')) return `/${rest}`
+  return rest
 }
 
 /** en 无前缀；其余 locale 加 /{locale} 前缀。 */
@@ -108,9 +160,24 @@ export function negotiateLocale(
 ): Locale {
   if (isLocale(cookieLocale)) return cookieLocale
   if (acceptLanguage) {
-    for (const part of acceptLanguage.split(',')) {
-      const tag = part.split(';')[0].trim().toLowerCase()
-      const base = tag.split('-')[0]
+    // 先按 `;q=` 权重解析，再稳定排序（同权重保持请求顺序）。`q` 缺省为 1，
+    // 非法值或 `q <= 0` 的条目直接丢弃——它们表示「不要这个语言」。
+    const candidates = acceptLanguage.split(',').map((part, index) => {
+      const [rawTag, ...params] = part.split(';')
+      let q = 1
+      for (const param of params) {
+        const match = /^\s*q\s*=\s*([0-9.]+)\s*$/i.exec(param)
+        if (match) {
+          const parsed = Number(match[1])
+          q = Number.isFinite(parsed) ? parsed : Number.NaN
+        }
+      }
+      const tag = rawTag.trim().toLowerCase()
+      return { base: tag.split('-')[0], q, index }
+    })
+    candidates.sort((a, b) => b.q - a.q || a.index - b.index)
+    for (const { base, q } of candidates) {
+      if (!Number.isFinite(q) || q <= 0) continue
       if (isLocale(base)) return base
     }
   }

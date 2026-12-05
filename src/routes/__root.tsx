@@ -1,6 +1,7 @@
 import { createRootRoute, HeadContent, Outlet, Scripts, useParams, useRouterState } from '@tanstack/react-router'
-import { isLocale, defaultLocale } from '@/features/i18n/locale'
+import { isLocale, localeFromPathname, interpolate } from '@/features/i18n/locale'
 import { seoCopy } from '@/features/i18n/core/pages'
+import type { CoreDict } from '@/features/i18n/slices'
 import { getPreferences } from '@/server/preferences'
 import { getOptionalUser } from '@/features/auth/middleware'
 import { Toaster } from '@/components/ui/sonner'
@@ -10,12 +11,16 @@ import appCss from '@/styles/app.css?url'
 
 export const Route = createRootRoute({
   head: ({ matches }) => {
-    // 根 head 是**兜底**：页面自己的 head 会覆盖 title/description。按 locale 取，
-    // 这样 /docs 这类没有自己 head 的路由也不会向中文读者抛英文标题。
-    const locale = matches
-      .map((m) => (m.params as { locale?: string } | undefined)?.locale)
-      .find((v) => isLocale(v))
-    const { title, description } = seoCopy(locale, 'site')
+    // 根 head 是**兜底**：页面自己的 head 会覆盖 title/description。core 由
+    // locale 布局的 beforeLoad 放进 context，这里从匹配链里取（同步、无 IO）。
+    // 匹配链里没有 core（例如 locale 布局之前就报错）时用一个最小的英文兜底，
+    // 绝不为了兜底把两种语言的 core 静态编进 entry。
+    const core = matches
+      .map((m) => (m.context as { core?: CoreDict } | undefined)?.core)
+      .find((v): v is CoreDict => !!v)
+    const { title, description } = core
+      ? seoCopy(core, 'site')
+      : { title: interpolate('{app}'), description: interpolate('{app}') }
     return {
     meta: [
       { charSet: 'utf-8' },
@@ -77,7 +82,7 @@ function RootComponent() {
   // first path segment, so `/no-such-page` would otherwise become lang="no-such-page".
   // /docs 在 locale 组外且内容目前只有中文——lang 跟内容走，别向搜索引擎/读屏标错语言
   // （docs 翻译成英文时同步改这里）。
-  const lang = isLocale(params.locale) ? params.locale : pathname.startsWith('/docs') ? 'zh' : defaultLocale
+  const lang = isLocale(params.locale) ? params.locale : pathname.startsWith('/docs') ? 'zh' : localeFromPathname(pathname)
   const resolvedTheme = useResolvedTheme(theme)
   return (
     <html lang={lang} className={theme} suppressHydrationWarning>

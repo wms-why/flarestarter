@@ -53,12 +53,13 @@ export default [
           patterns: [
             {
               group: [
-                '**/i18n/en',
-                '**/i18n/zh',
+                // 任何语言码（`en`、`zh`、未来的 `ja`、`pt-BR`），不是只认 en/zh。
+                '**/i18n/[a-z][a-z]',
+                '**/i18n/[a-z][a-z]-[A-Z][A-Z]',
                 '@/features/*/i18n/*',
                 '@/features/i18n/dictionaries',
-                '@/features/i18n/core/en',
-                '@/features/i18n/core/zh',
+                '@/features/i18n/core/[a-z][a-z]',
+                '@/features/i18n/core/[a-z][a-z]-[A-Z][A-Z]',
               ],
               message:
                 '不要直接 import 字典：组件用 useTranslation()/useDict()，head() 用 seoCopy()。',
@@ -71,13 +72,13 @@ export default [
         'error',
         {
           selector:
-            'ImportExpression[source.value=/(?:^|\\/)i18n\\/(?:en|zh)$|(?:^|\\/)i18n\\/core\\/(?:en|zh)$|(?:^|\\/)i18n\\/dictionaries(?:\\/|$)/]',
+            'ImportExpression[source.value=/(?:^|\\/)i18n\\/[a-z]{2}(?:-[A-Z]{2})?$|(?:^|\\/)i18n\\/core\\/[a-z]{2}(?:-[A-Z]{2})?$|(?:^|\\/)i18n\\/dictionaries(?:\\/|$)/]',
           message:
             '不要动态 import 字典：组件用 useTranslation()/useDict()，head() 用 seoCopy()。',
         },
         {
           selector:
-            "CallExpression[callee.name='require'] > Literal[value=/(?:^|\\/)i18n\\/(?:en|zh)$|(?:^|\\/)i18n\\/core\\/(?:en|zh)$|(?:^|\\/)i18n\\/dictionaries(?:\\/|$)/]",
+            "CallExpression[callee.name='require'] > Literal[value=/(?:^|\\/)i18n\\/[a-z]{2}(?:-[A-Z]{2})?$|(?:^|\\/)i18n\\/core\\/[a-z]{2}(?:-[A-Z]{2})?$|(?:^|\\/)i18n\\/dictionaries(?:\\/|$)/]",
           message:
             '不要 require 字典：组件用 useTranslation()/useDict()，head() 用 seoCopy()。',
         },

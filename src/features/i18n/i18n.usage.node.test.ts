@@ -79,7 +79,7 @@ function collect(file: string): { usages: Usage[]; referenced: Set<string> } {
     if (ts.isCallExpression(node)) {
       const callee = node.expression
       const name = ts.isIdentifier(callee) ? callee.text : undefined
-      if (name === 't') record(node, node.arguments[0])
+      if (name === 't' || name === 'tRich') record(node, node.arguments[0])
       // translate(dict, key, params?) / lookup(dict, key)；dict 是第一个参数
       if (name === 'translate' || name === 'lookup') record(node, node.arguments[1])
     }
@@ -116,9 +116,11 @@ test('扫描确实覆盖了全部调用点（回归：扫描器自身失效会�
   expect(USAGES.length).toBeGreaterThan(300)
 })
 
-// `email.*` 走的是对象读取（`dict.email.verify`），不经过 `t()`，静态扫描看不到；
-// 其余任何未被引用的 key 都视为死文案——加文案不加调用点，是会被遗忘的。
-const UNUSED_ALLOWED = (key: string) => key.startsWith('email.')
+// `email.*` 走对象读取（`dict.email.verify`），`seo.*` 走 core/pages.ts 的类型化属性访问，
+// `errors.*` 走 404/错误页的对象读取——都不经过 `t()`，静态扫描看不到。其余任何未被
+// 引用的 key 都视为死文案：加文案不加调用点，是会被遗忘的。
+const UNUSED_ALLOWED = (key: string) =>
+  key.startsWith('email.') || key.startsWith('seo.') || key.startsWith('errors.')
 
 test('没有死文案（email.* 按对象读取，允许）', () => {
   const used = new Set<string>(REFERENCED)

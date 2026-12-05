@@ -2,9 +2,7 @@ import type { Dict } from './en'
 
 export const zh: Dict = {
   marketing: {
-    heroTitlePre: '克隆即用，今晚就部署到 ',
-    heroTitleHl: 'Cloudflare',
-    heroTitlePost: '',
+    heroTitle: '克隆即用，今晚就部署到 <hl>Cloudflare</hl>。',
     heroSubtitle: '一套 Cloudflare 原生的 SaaS 起步模板。认证、计费与后台管理已全部接好，开箱即用。',
     gitClone: 'git clone',
     builtOn: '// 技术栈',

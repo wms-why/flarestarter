@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/{-$locale}/(auth)/forgot-password')({
   staticData: { copy: ['auth'] },
-  head: ({ params }) => authPageHead(params, 'forgot'),
+  head: ({ match }) => authPageHead(match, 'forgot'),
   loader: () => getTurnstileSiteKey(),
   component: Forgot,
 })

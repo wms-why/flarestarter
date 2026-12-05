@@ -18,6 +18,7 @@ import { clampPage, clampPageSize } from '@/features/admin/params'
 import { user } from '@/features/auth/auth.schema'
 import type { BillingEnv } from '@/features/billing/providers/registry'
 import type { ProviderId } from '@/features/billing/providers/catalog'
+import { localizePath, normalizeLocale } from '@/features/i18n/locale'
 // Type-only imports are erased at compile time; they never reach the client bundle.
 import type { CreditAccountView } from './credits.server'
 import type { CreditLedgerRow } from './credits.schema'
@@ -196,7 +197,7 @@ export const startCreditPurchase = createServerFn({ method: 'POST' })
     const { startCreditCheckout } = await import('@/features/billing/billing.server')
 
     const u = await readUser()
-    const locale = data.locale === 'zh' ? 'zh' : 'en'
+    const locale = normalizeLocale(data.locale)
     if (!u) throw redirect({ to: '/{-$locale}/login', params: { locale } })
 
     const pack = packById(data.packId)
@@ -208,9 +209,8 @@ export const startCreditPurchase = createServerFn({ method: 'POST' })
     if (!resolved.ok) throw new Error(resolved.reason)
 
     const base = new URL(env.BETTER_AUTH_URL).origin
-    const localePrefix = locale === 'zh' ? '/zh' : ''
-    const successUrl = `${base}${localePrefix}/app/credits?purchase=success`
-    const cancelUrl = `${base}${localePrefix}/app/credits?purchase=cancel`
+    const successUrl = `${base}${localizePath(locale, '/app/credits')}?purchase=success`
+    const cancelUrl = `${base}${localizePath(locale, '/app/credits')}?purchase=cancel`
 
     return startCreditCheckout(
       createDb(env.DB),

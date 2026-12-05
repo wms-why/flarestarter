@@ -17,7 +17,7 @@ export const en = {
     proActivated: {
       subject: 'You\'re on Pro 🎉',
       heading: 'Welcome to Pro',
-      body: 'Your Pro access is now active. Head back to your workspace to start using it.',
+      body: 'Your {app} Pro access is now active. Head back to your workspace to start using it.',
       button: 'Open app',
     },
   },

@@ -1,5 +1,6 @@
 import { Coins } from 'lucide-react'
 import { useTranslation } from '@/features/i18n/provider'
+import { formatNumber } from '@/features/i18n/format'
 import { Card } from '@/components/ui/card'
 import { fmtDate } from '@/lib/format-date'
 import type { CreditAccountView } from '../credits.server'
@@ -23,7 +24,7 @@ export function CreditBalanceCard({
   monthlyGrant: number
   nextGrantAt?: number | null
 }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   // The grant is consumed only after the balance drops under it; purchased
   // credits sitting on top never count as "spent allowance".
   const grantLeft = Math.min(monthlyGrant, Math.max(0, account.balance))
@@ -35,17 +36,17 @@ export function CreditBalanceCard({
             <Coins size={15} /> {t('credits.balance')}
           </div>
           <div className="font-display mt-1 text-[44px] font-semibold leading-none tabular-nums tracking-[-1.2px]">
-            {account.balance.toLocaleString()}
+            {formatNumber(account.balance, locale)}
           </div>
         </div>
         <dl className="grid min-w-[180px] grid-cols-2 gap-4 text-[13.5px]">
           <div>
             <dt className="text-fg-3">{t('credits.monthlyGrant')}</dt>
-            <dd className="m-0 font-mono font-semibold tabular-nums">{monthlyGrant.toLocaleString()}</dd>
+            <dd className="m-0 font-mono font-semibold tabular-nums">{formatNumber(monthlyGrant, locale)}</dd>
           </div>
           <div>
             <dt className="text-fg-3">{t('credits.remaining')}</dt>
-            <dd className="m-0 font-mono font-semibold tabular-nums">{grantLeft.toLocaleString()}</dd>
+            <dd className="m-0 font-mono font-semibold tabular-nums">{formatNumber(grantLeft, locale)}</dd>
           </div>
           {nextGrantAt != null && (
             <div className="col-span-2">

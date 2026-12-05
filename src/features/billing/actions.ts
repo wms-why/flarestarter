@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { redirect } from '@tanstack/react-router'
+import { localizePath, normalizeLocale } from '@/features/i18n/locale'
 import type { Interval } from './plans'
 import { isProviderId } from './providers/catalog'
 import type { BillingEnv } from './providers/registry'
@@ -34,11 +35,11 @@ export const startCheckout = createServerFn({ method: 'POST' })
     const { productId } = resolved
 
     const base = new URL(env.BETTER_AUTH_URL).origin
-    const locale = data.locale === 'zh' ? '/zh' : ''
+    const locale = normalizeLocale(data.locale)
     // PayPal derives its cancel URL from this one by swapping the marker, so the
     // marker must be present.
-    const successUrl = `${base}${locale}/app?checkout=success`
-    const cancelUrl = `${base}${locale}/checkout?tier=${tier.id}&interval=${data.interval}`
+    const successUrl = `${base}${localizePath(locale, '/app')}?checkout=success`
+    const cancelUrl = `${base}${localizePath(locale, '/checkout')}?tier=${tier.id}&interval=${data.interval}`
 
     return begin(
       createDb(env.DB),

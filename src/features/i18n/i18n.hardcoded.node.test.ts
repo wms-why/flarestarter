@@ -52,7 +52,7 @@ function isDiagnostic(node: ts.Node): boolean {
       return true
     }
     if (ts.isCallExpression(parent) && ts.isIdentifier(parent.expression)) {
-      if (['t', 'translate', 'lookup'].includes(parent.expression.text)) return true
+      if (['t', 'tRich', 'translate', 'lookup'].includes(parent.expression.text)) return true
       if (['Error', 'TypeError'].includes(parent.expression.text)) return true
     }
     cur = parent

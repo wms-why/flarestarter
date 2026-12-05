@@ -1,4 +1,5 @@
 import { useTranslation } from '@/features/i18n/provider'
+import { formatNumber } from '@/features/i18n/format'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { fmtDate } from '@/lib/format-date'
@@ -23,7 +24,7 @@ export function CreditLedgerTable({
   rows: CreditLedgerRow[]
   emptyLabel?: string
 }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   return (
     <Table>
       <TableHeader>
@@ -58,7 +59,7 @@ export function CreditLedgerTable({
                   {row.delta >= 0 ? `+${row.delta}` : row.delta}
                 </span>
               </TableCell>
-              <TableCell className="font-mono tabular-nums">{row.balanceAfter.toLocaleString()}</TableCell>
+              <TableCell className="font-mono tabular-nums">{formatNumber(row.balanceAfter, locale)}</TableCell>
               <TableCell className="font-mono text-[12.5px] text-fg-3">{row.ref ?? '—'}</TableCell>
               <TableCell className="font-mono text-[12.5px] text-fg-3">{fmtDate(row.createdAt)}</TableCell>
             </TableRow>

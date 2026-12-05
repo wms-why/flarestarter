@@ -2,6 +2,18 @@ import type { Dict } from './en'
 
 export const zh: Dict = {
   common: { appName: '{app}', toggleTheme: '切换主题', language: '语言', free: '免费版', pro: 'Pro 版', pageOf: '第 {page} / {total} 页' },
+  errors: {
+    notFoundKicker: '// 路由不存在',
+    notFoundTitle: '页面不存在',
+    notFoundBody: '这条路由从未上线。检查一下 URL，或者回到首页。',
+    errorKicker: '// 意外错误',
+    errorTitle: '出了点问题',
+    errorBody: '发生了意外错误。重试一次，或者回到首页。',
+    tryAgain: '重试',
+    backHome: '返回首页',
+    pageNotFoundTitle: '页面不存在 — {app}',
+    errorPageTitle: '出了点问题 — {app}',
+  },
   chrome: {
     navDashboard: '仪表盘',
     navAccount: '账号',

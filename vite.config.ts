@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import mdx from 'fumadocs-mdx/vite'
 import { devtools } from '@tanstack/devtools-vite'
 
@@ -43,6 +43,42 @@ function brandValue(mode: string) {
     // 一个占位值（`read()` 把空白当未配置，无法用空串表达「无仓库」）。
     appGithubUrl: read('APP_GITHUB_URL', 'https://github.com/flarestarter/flarestarter'),
     appLegalName: read('APP_LEGAL_NAME', read('APP_NAME', 'FlareStarter')),
+  }
+}
+
+/**
+ * i18n 模块清单 —— 体积门禁的**唯一可信来源**。
+ *
+ * `manifest.json` 只列 chunk 入口，静态内联进别的 chunk 的模块（`core/en.ts`、误
+ * 静态 import 的 `email/i18n/*.ts`）永远不会成为 manifest 的顶层 key，于是
+ * `check-i18n-budget.mjs` 的正则检查会「真空通过」。这里在 `generateBundle`
+ * 时把真实的 chunk → modules 映射写出来，门禁就能看到内联模块。
+ *
+ * 只收 i18n 相关模块（体积小、不会把整张 module graph 写进 dist）。
+ */
+function i18nModuleManifest(): Plugin {
+  const I18N_MODULE_RE = /(?:^|\/)src\/features\/(?:[^/]+\/)?i18n\//
+  return {
+    name: 'i18n-module-manifest',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      // 只处理 client 构建；ssr 环境也会跑到这里。
+      if (this.environment?.name && this.environment.name !== 'client') return
+      const chunks: Record<string, { bytes: number; modules: string[] }> = {}
+      const root = process.cwd() + '/'
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue
+        const modules = Object.keys(output.modules)
+          .map((id) => (id.startsWith(root) ? id.slice(root.length) : id).replace(/\?.*$/, ''))
+          .filter((id) => I18N_MODULE_RE.test(id))
+        chunks[output.fileName] = { bytes: Buffer.byteLength(output.code), modules }
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: '.vite/i18n-modules.json',
+        source: JSON.stringify({ chunks }, null, 2),
+      })
+    },
   }
 }
 
@@ -93,6 +129,7 @@ export default defineConfig(({ mode }) => {
         },
       }),
       viteReact(),
+      i18nModuleManifest(),
     ],
   }
 })

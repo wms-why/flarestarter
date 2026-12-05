@@ -4,7 +4,7 @@ import type { Interval } from './plans'
 import { PROVIDER_CATALOG, type ProviderId } from './providers/catalog'
 import { buildOrderSummary, type OrderSummary } from './order-summary'
 import { tierById, hasCheckout } from './plans'
-import type { Locale } from '@/features/i18n/locale'
+import { normalizeLocale, type Locale } from '@/features/i18n/locale'
 // Type-only imports are erased at compile time, so this never reaches the client
 // bundle — unlike a value import of the registry itself.
 import type { BillingEnv } from './providers/registry'
@@ -57,7 +57,7 @@ export const getCheckoutOptions = createServerFn({ method: 'GET' })
     const { env } = await import('@/lib/env')
     const { availableProvidersForTier, resolvePurchase } = await import('./providers/registry')
 
-    const locale: Locale = data.locale === 'zh' ? 'zh' : 'en'
+    const locale: Locale = normalizeLocale(data.locale)
     const interval: Interval = data.interval === 'yearly' ? 'yearly' : 'monthly'
     const tier = tierById(data.tier)
     const order = buildOrderSummary(data.tier, interval, locale)

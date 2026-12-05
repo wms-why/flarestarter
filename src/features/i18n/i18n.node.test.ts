@@ -9,11 +9,14 @@ import {
   keyShapedValues,
   literalBrand,
   namespaces,
+  richTags,
   sameAsBase,
+  unbalancedRichTags,
 } from './checks'
 import { en, type Dict } from './dictionaries/en'
 import { zh } from './dictionaries/zh'
-import { lookup } from './locale'
+import { dictionaries } from './dictionaries'
+import { locales, lookup } from './locale'
 import { APP_NAME } from '@/lib/brand'
 import { FEEDBACK_STATUSES } from '@/features/feedback/feedback.shared'
 import { sponsorConfig } from '@/features/sponsor/sponsor.config'
@@ -44,15 +47,42 @@ test('两种语言 key 一一对应', () => {
   expect(diffKeys(enEntries, zhEntries)).toEqual([])
 })
 
+test('全部注册语言的 key / 占位符都与基准语言一致', () => {
+  for (const locale of locales) {
+    const entries = flatten(dictionaries[locale])
+    expect(diffKeys(enEntries, entries), locale).toEqual([])
+    expect(diffPlaceholders(enEntries, entries), locale).toEqual([])
+    expect(emptyValues(entries), locale).toEqual([])
+  }
+})
+
 test('key 不重复', () => {
   const keys = enEntries.map((e) => e.key)
   expect(new Set(keys).size).toBe(keys.length)
 })
 
-test('值不为空（个别空心条目按 key 白名单放行）', () => {
+test('值不为空', () => {
   expect(emptyValues(enEntries)).toEqual([])
-  // zh 的 heroTitlePost 故意为空：中文标题以「Cloudflare」收尾，不需要句号
-  expect(emptyValues(zhEntries, ['marketing.heroTitlePost'])).toEqual([])
+  expect(emptyValues(zhEntries)).toEqual([])
+})
+
+// 富文本标签（`<hl>…</hl>`）不是占位符，placeholders() 看不到；这里补一套校验：
+// 每个语言内部必须成对闭合，且两种语言的标签序列一致（否则译文会漏掉高亮）。
+test('富文本标签成对闭合，且各语言标签序列一致', () => {
+  const sequences = new Map<string, string>()
+  for (const locale of locales) {
+    for (const { key, value } of flatten(dictionaries[locale])) {
+      expect(unbalancedRichTags(value), `${locale}:${key}`).toEqual([])
+      if (value.includes('<')) sequences.set(`${key}@${locale}`, richTags(value).join(','))
+    }
+  }
+  for (const { key } of flatten(en)) {
+    const base = sequences.get(`${key}@${locales[0]}`)
+    if (base === undefined) continue
+    for (const locale of locales.slice(1)) {
+      expect(sequences.get(`${key}@${locale}`), `${locale}:${key}`).toBe(base)
+    }
+  }
 })
 
 test('占位符逐 key 一致', () => {
@@ -94,6 +124,7 @@ test('顶层 namespace 与切片归属一致', () => {
     'common',
     'credits',
     'email',
+    'errors',
     'features',
     'feedback',
     'legal',

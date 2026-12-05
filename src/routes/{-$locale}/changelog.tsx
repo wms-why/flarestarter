@@ -1,4 +1,4 @@
-import { seoCopy } from '@/features/i18n/core/pages'
+import { routeLocaleContext, seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { Suspense } from 'react'
@@ -12,7 +12,6 @@ import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/features/i18n/provider'
 import { selectChangelog, type ChangelogRaw, type ChangelogMeta } from '@/features/changelog/select'
 import browserCollections from 'collections/browser'
-import type { Locale } from '@/features/i18n/locale'
 import { fmtDate } from '@/lib/format-date'
 
 const rootRoute = getRouteApi('__root__')
@@ -34,7 +33,7 @@ const clientLoader = browserCollections.changelog.createClientLoader({
 export const Route = createFileRoute('/{-$locale}/changelog')({
   staticData: { copy: ['misc'] },
   loader: async ({ params }) => {
-    const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
+    const locale = (params as { locale?: string }).locale ?? 'en'
     const [origin, user, entries] = await Promise.all([
       getOrigin(),
       getOptionalUser(),
@@ -43,10 +42,10 @@ export const Route = createFileRoute('/{-$locale}/changelog')({
     await Promise.all(entries.map((e) => clientLoader.preload(e.path)))
     return { origin, loggedIn: !!user, entries }
   },
-  head: ({ loaderData, params }) => {
+  head: ({ loaderData, match }) => {
     const origin = loaderData?.origin ?? ''
-    const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
-    const seo = seoCopy(locale, 'changelog')
+    const { locale, core } = routeLocaleContext(match)
+    const seo = seoCopy(core, 'changelog')
     const { meta, links } = localeHead({
       origin,
       locale,

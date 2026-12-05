@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/{-$locale}/(auth)/verify-email')({
   staticData: { copy: ['auth'] },
-  head: ({ params }) => authPageHead(params, 'verify'),
+  head: ({ match }) => authPageHead(match, 'verify'),
   component: Verify,
 })
 

@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/{-$locale}/(auth)/register')({
   staticData: { copy: ['auth'] },
-  head: ({ params }) => authPageHead(params, 'register'),
+  head: ({ match }) => authPageHead(match, 'register'),
   loader: async () => {
     const [providers, turnstileSiteKey, emailVerifyRequired] = await Promise.all([
       getEnabledSocialProviders(),

@@ -6,7 +6,11 @@ import {
   negotiateLocale,
   locales,
   defaultLocale,
+  LOCALE_META,
+  localeRouteParams,
+  normalizeLocale,
   stripDefaultLocalePrefix,
+  stripLocalePrefix,
 } from '@/features/i18n/locale'
 import { en } from '@/features/i18n/dictionaries/en'
 import { dictionaries } from '@/features/i18n/dictionaries'
@@ -107,4 +111,51 @@ test('negotiateLocale：无 cookie 时按 accept-language', () => {
 test('negotiateLocale：都不匹配回退默认', () => {
   expect(negotiateLocale('fr', 'fr-FR')).toBe(defaultLocale)
   expect(locales).toContain(defaultLocale)
+})
+
+// /^\/[a-z]{2}/ 会把 /ai、/go、/ui 这类真实路由误当语言前缀剥掉。只认注册过的 locale。
+test('stripLocalePrefix：只剥已注册 locale，两字母路由不动', () => {
+  expect(stripLocalePrefix('/zh/pricing')).toBe('/pricing')
+  expect(stripLocalePrefix('/zh')).toBe('/')
+  expect(stripLocalePrefix('/zh/')).toBe('/')
+  expect(stripLocalePrefix('/ai/chat')).toBe('/ai/chat')
+  expect(stripLocalePrefix('/go')).toBe('/go')
+  expect(stripLocalePrefix('/ui/button')).toBe('/ui/button')
+  expect(stripLocalePrefix('/pricing')).toBe('/pricing')
+})
+
+test('stripDefaultLocalePrefix：默认语言从 defaultLocale 派生（不是写死 /en）', () => {
+  expect(defaultLocale).toBe('en')
+  expect(stripDefaultLocalePrefix('/english')).toBe('/english')
+  expect(stripDefaultLocalePrefix('/en')).toBe('/')
+  expect(stripDefaultLocalePrefix('/en/')).toBe('/')
+})
+
+test('negotiateLocale：尊重 Accept-Language 的 q 权重', () => {
+  expect(negotiateLocale(undefined, 'en-US;q=0.5, zh-CN;q=0.9')).toBe('zh')
+  expect(negotiateLocale(undefined, 'zh;q=0.9, en;q=0.9')).toBe('zh') // 同权重保持请求顺序
+  expect(negotiateLocale(undefined, 'en;q=0, zh;q=0.8')).toBe('zh') // q=0 表示不要
+  expect(negotiateLocale(undefined, 'en;q=0, zh;q=0')).toBe(defaultLocale) // 全部拒绝 → 默认
+})
+
+test('normalizeLocale：常见输入归一，未知回退默认', () => {
+  expect(normalizeLocale('zh')).toBe('zh')
+  expect(normalizeLocale('zh-CN')).toBe('zh')
+  expect(normalizeLocale('EN-us')).toBe('en')
+  expect(normalizeLocale('fr')).toBe(defaultLocale)
+  expect(normalizeLocale(undefined)).toBe(defaultLocale)
+})
+
+test('localeRouteParams：默认语言不带参数，其余带 locale', () => {
+  expect(localeRouteParams(defaultLocale)).toEqual({})
+  const other = locales.find((l) => l !== defaultLocale)
+  if (other) expect(localeRouteParams(other)).toEqual({ locale: other })
+})
+
+test('LOCALE_META 覆盖全部语言且 BCP-47 / OG 形态正确', () => {
+  for (const locale of locales) {
+    expect(LOCALE_META[locale].label).toBeTruthy()
+    expect(LOCALE_META[locale].bcp47).toMatch(/^[a-z]{2}-[A-Z]{2}$/)
+    expect(LOCALE_META[locale].ogLocale).toMatch(/^[a-z]{2}_[A-Z]{2}$/)
+  }
 })

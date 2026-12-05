@@ -1,7 +1,7 @@
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { getOptionalUser } from '@/features/auth/middleware'
 import { useTranslation } from '@/features/i18n/provider'
-import { seoCopy } from '@/features/i18n/core/pages'
+import { routeLocaleContext, seoCopy } from '@/features/i18n/core/pages'
 import { LegalPage } from '@/components/marketing/legal-page'
 
 const rootRoute = getRouteApi('__root__')
@@ -9,9 +9,9 @@ const rootRoute = getRouteApi('__root__')
 export const Route = createFileRoute('/{-$locale}/terms')({
   staticData: { copy: ['misc'] },
   // Placeholder content — keep it out of search until you write real terms.
-  head: ({ params }) => {
-    const locale = (params as { locale?: string }).locale
-    const { title, description } = seoCopy(locale, 'terms')
+  head: ({ match }) => {
+    const { core } = routeLocaleContext(match)
+    const { title, description } = seoCopy(core, 'terms')
     return {
       meta: [
         { title },

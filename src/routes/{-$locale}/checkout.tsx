@@ -1,6 +1,7 @@
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { Check, Circle, ArrowRight } from 'lucide-react'
 import { useTranslation } from '@/features/i18n/provider'
+import { localeRouteParams, normalizeLocale } from '@/features/i18n/locale'
 import { buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { isPurchasable, getCheckoutOptions } from '@/features/billing/billing.serverfn'
@@ -25,13 +26,13 @@ export const Route = createFileRoute('/{-$locale}/checkout')({
     // Free tier (or a typo'd id) has no checkout — send them somewhere useful
     // rather than rendering an order with nothing to buy.
     if (!(await isPurchasable({ data: { tier: search.tier, interval: search.interval } }))) {
-      throw redirect({ to: '/{-$locale}/register', params: locale === 'zh' ? { locale } : {} })
+      throw redirect({ to: '/{-$locale}/register', params: localeRouteParams(normalizeLocale(locale)) })
     }
     const options = await getCheckoutOptions({
       data: { tier: search.tier, interval: search.interval, provider: search.provider, locale },
     })
     if (!options) {
-      throw redirect({ to: '/{-$locale}/pricing', params: locale === 'zh' ? { locale } : {} })
+      throw redirect({ to: '/{-$locale}/pricing', params: localeRouteParams(normalizeLocale(locale)) })
     }
     return options
   },
@@ -124,7 +125,7 @@ function CheckoutPage() {
                 providers={preSelect ? [preSelect] : providers}
                 tierId={tierId}
                 interval={interval}
-                locale={locale === 'zh' ? 'zh' : 'en'}
+                locale={locale}
                 single={!!preSelect}
               />
             )}

@@ -1,4 +1,4 @@
-import { seoCopy } from '@/features/i18n/core/pages'
+import { routeLocaleContext, seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { localeHead } from '@/features/seo/seo'
 import { getOrigin } from '@/features/seo/seo.fns'
@@ -8,7 +8,6 @@ import { Footer } from '@/components/marketing/footer'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { useTranslation } from '@/features/i18n/provider'
 import { WaitlistForm } from '@/features/waitlist/components/waitlist-form'
-import type { Locale } from '@/features/i18n/locale'
 
 const rootRoute = getRouteApi('__root__')
 
@@ -22,10 +21,10 @@ export const Route = createFileRoute('/{-$locale}/waitlist')({
     ])
     return { origin, loggedIn: !!user, turnstileSiteKey }
   },
-  head: ({ loaderData, params }) => {
+  head: ({ loaderData, match }) => {
     const origin = loaderData?.origin ?? ''
-    const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
-    const seo = seoCopy(locale, 'waitlist')
+    const { locale, core } = routeLocaleContext(match)
+    const seo = seoCopy(core, 'waitlist')
     const { meta, links } = localeHead({
       origin,
       locale,

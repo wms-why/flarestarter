@@ -1,9 +1,6 @@
-import { locales, defaultLocale, localizePath, type Locale } from '@/features/i18n/locale'
+import { locales, defaultLocale, localizePath, LOCALE_META, type Locale } from '@/features/i18n/locale'
 
 const PUBLIC_PATHS = ['/', '/pricing', '/changelog', '/sponsor', '/waitlist'] as const
-
-// Open Graph 要求 language_TERRITORY 形态（en_US），裸语言码会被严格解析器忽略。
-const OG_LOCALE: Record<Locale, string> = { en: 'en_US', zh: 'zh_CN' }
 
 export function buildRobots(origin: string): string {
   return [
@@ -114,7 +111,7 @@ export function localeHead(input: {
     { property: 'og:title', content: title },
     { property: 'og:description', content: description },
     { property: 'og:url', content: canonical },
-    { property: 'og:locale', content: OG_LOCALE[locale] },
+    { property: 'og:locale', content: LOCALE_META[locale].ogLocale },
     { property: 'og:image', content: `${origin}/logo512.png` },
     { name: 'twitter:card', content: 'summary_large_image' },
   ]

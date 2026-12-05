@@ -1,4 +1,4 @@
-import { seoCopy } from '@/features/i18n/core/pages'
+import { routeLocaleContext, seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { localeHead } from '@/features/seo/seo'
 import { getOrigin } from '@/features/seo/seo.fns'
@@ -7,7 +7,6 @@ import { getEnabledProviders } from '@/features/billing/billing.serverfn'
 import { PricingPage } from '@/features/billing/components/pricing-page'
 import { SiteNav } from '@/components/marketing/site-nav'
 import { Footer } from '@/components/marketing/footer'
-import type { Locale } from '@/features/i18n/locale'
 
 const rootRoute = getRouteApi('__root__')
 
@@ -26,10 +25,10 @@ export const Route = createFileRoute('/{-$locale}/pricing')({
     ])
     return { origin, loggedIn: !!user, enabledProviders }
   },
-  head: ({ loaderData, params }) => {
+  head: ({ loaderData, match }) => {
     const origin = loaderData?.origin ?? ''
-    const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
-    const seo = seoCopy(locale, 'pricing')
+    const { locale, core } = routeLocaleContext(match)
+    const seo = seoCopy(core, 'pricing')
     const { meta, links } = localeHead({
       origin,
       locale,

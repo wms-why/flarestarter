@@ -1,4 +1,4 @@
-import { seoCopy } from '@/features/i18n/core/pages'
+import { routeLocaleContext, seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { localeHead } from '@/features/seo/seo'
@@ -9,7 +9,6 @@ import { SponsorPanel } from '@/features/sponsor/components/sponsor-panel'
 import { SponsorsWall } from '@/features/sponsor/components/sponsors-wall'
 import { getSponsorConfig, getSponsorManageLink } from '@/features/sponsor/actions'
 import { useTranslation } from '@/features/i18n/provider'
-import type { Locale } from '@/features/i18n/locale'
 
 const rootRoute = getRouteApi('__root__')
 
@@ -24,10 +23,10 @@ export const Route = createFileRoute('/{-$locale}/sponsor')({
     const { configured, wechatEnabled, sponsors } = await getSponsorConfig()
     return { origin, configured, wechatEnabled, sponsors }
   },
-  head: ({ loaderData, params }) => {
+  head: ({ loaderData, match }) => {
     const origin = loaderData?.origin ?? ''
-    const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
-    const seo = seoCopy(locale, 'sponsor')
+    const { locale, core } = routeLocaleContext(match)
+    const seo = seoCopy(core, 'sponsor')
     const { meta, links } = localeHead({
       origin,
       locale,

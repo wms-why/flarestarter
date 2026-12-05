@@ -97,6 +97,34 @@ export function emptyValues(entries: Entry[], allow: readonly string[] = []): st
     .map((e) => e.key)
 }
 
+/**
+ * 富文本标签的开关序列（`<hl>a</hl>` → `['hl', '/hl']`）。
+ *
+ * 标签不是占位符，`placeholders()` 看不见它们；但标签写歪（少闭合、拼错名字）同样
+ * 会让界面露出字面标签文本，所以在数据侧单独校验。
+ */
+export function richTags(value: string): string[] {
+  return [...value.matchAll(/<\/?([a-z][\w-]*)\s*>/g)].map((m) => {
+    const open = m[0].startsWith('</') ? '/' : ''
+    return `${open}${m[1]}`
+  })
+}
+
+/** 未成对闭合的富文本标签（按出现顺序做栈匹配）。 */
+export function unbalancedRichTags(value: string): string[] {
+  const stack: string[] = []
+  const bad: string[] = []
+  for (const token of richTags(value)) {
+    if (!token.startsWith('/')) {
+      stack.push(token)
+      continue
+    }
+    const open = token.slice(1)
+    if (stack.pop() !== open) bad.push(token)
+  }
+  return [...bad, ...stack.map((t) => `unclosed ${t}`)]
+}
+
 /** 与基准语言逐字相同的条目（整句没翻译的典型信号）。 */
 export function sameAsBase(base: Entry[], other: Entry[], allow: readonly string[] = []): string[] {
   const allowed = new Set(allow)

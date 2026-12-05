@@ -5,6 +5,7 @@ import { getEntitlement } from '@/features/billing/middleware'
 import { signOut, changePassword, deleteUser } from '@/features/auth/auth.client'
 import { mapAuthError } from '@/features/auth/errors'
 import { useTranslation } from '@/features/i18n/provider'
+import { formatNumber } from '@/features/i18n/format'
 import { AppShell } from '@/components/app/app-shell'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -61,7 +62,7 @@ function Section({
 
 function AccountPage() {
   const { user, ent, credits } = Route.useLoaderData()
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const router = useRouter()
 
   const [currentPassword, setCurrentPassword] = useState('')
@@ -126,7 +127,7 @@ function AccountPage() {
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-baseline gap-3">
                 <span className="font-display text-[26px] font-semibold tabular-nums tracking-[-0.6px]">
-                  {credits.account.balance.toLocaleString()}
+                  {formatNumber(credits.account.balance, locale)}
                 </span>
                 <span className="text-[13px] text-fg-3">{t('credits.balance')}</span>
               </div>

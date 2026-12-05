@@ -4,6 +4,7 @@ import { Search, X, ChevronsLeft, ChevronsRight, ChevronLeft, ChevronRight, Coin
 import { toast } from 'sonner'
 import { authClient } from '@/features/auth/auth.client'
 import { useTranslation } from '@/features/i18n/provider'
+import { formatNumber } from '@/features/i18n/format'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -50,7 +51,7 @@ export const Route = createFileRoute('/{-$locale}/admin/credits')({
 })
 
 function AdminCreditsPage() {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const router = useRouter()
   const { accounts, ledger } = Route.useLoaderData()
   const search = Route.useSearch()
@@ -162,10 +163,10 @@ function AdminCreditsPage() {
               <TableRow key={row.userId} className="cursor-pointer" onClick={() => openRow(row)}>
                 <TableCell className="font-mono text-[12.5px]">{row.email}</TableCell>
                 <TableCell>{row.name}</TableCell>
-                <TableCell className="font-mono font-semibold tabular-nums">{row.balance.toLocaleString()}</TableCell>
-                <TableCell className="font-mono tabular-nums">{row.periodGrant.toLocaleString()}</TableCell>
-                <TableCell className="font-mono tabular-nums">{row.lifetimePurchased.toLocaleString()}</TableCell>
-                <TableCell className="font-mono tabular-nums">{row.lifetimeConsumed.toLocaleString()}</TableCell>
+                <TableCell className="font-mono font-semibold tabular-nums">{formatNumber(row.balance, locale)}</TableCell>
+                <TableCell className="font-mono tabular-nums">{formatNumber(row.periodGrant, locale)}</TableCell>
+                <TableCell className="font-mono tabular-nums">{formatNumber(row.lifetimePurchased, locale)}</TableCell>
+                <TableCell className="font-mono tabular-nums">{formatNumber(row.lifetimeConsumed, locale)}</TableCell>
                 <TableCell className="font-mono text-[12.5px] text-fg-3">{fmtDateTime(row.createdAt)}</TableCell>
               </TableRow>
             ))}
@@ -216,7 +217,7 @@ function AdminCreditsPage() {
                     {row.delta >= 0 ? `+${row.delta}` : row.delta}
                   </span>
                 </TableCell>
-                <TableCell className="font-mono tabular-nums">{row.balanceAfter.toLocaleString()}</TableCell>
+                <TableCell className="font-mono tabular-nums">{formatNumber(row.balanceAfter, locale)}</TableCell>
                 <TableCell className="font-mono text-[12.5px] text-fg-3">{row.ref ?? '—'}</TableCell>
                 <TableCell className="font-mono text-[12.5px] text-fg-3">{fmtDateTime(row.createdAt)}</TableCell>
               </TableRow>

@@ -21,3 +21,15 @@ test('renderEmail: pro-activated renders subject/html/text with the url', async 
   expect(r.html).toContain('https://example.com/app')
   expect(r.text).toContain('https://example.com/app')
 })
+
+test('renderEmail：{app} 与界面走同一套插值（不露出字面占位符）', async () => {
+  const { APP_NAME } = await import('@/lib/brand')
+  const out = await renderEmail({ template: 'pro-activated', locale: 'en', data: { url: 'https://example.com/app' } })
+  expect(out.html).not.toContain('{app}')
+  expect(out.html).toContain(APP_NAME)
+  expect(out.text).toContain(APP_NAME)
+
+  const zh = await renderEmail({ template: 'pro-activated', locale: 'zh', data: { url: 'https://example.com/app' } })
+  expect(zh.html).not.toContain('{app}')
+  expect(zh.html).toContain(APP_NAME)
+})

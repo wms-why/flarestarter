@@ -96,6 +96,8 @@ function TierCard({
     perMonth: string
     perYear: string
     forever: string
+    altYearly: (amount: string, savings: number) => string
+    altMonthly: (amount: string) => string
   }
 }) {
   const price = priceFor(tier, interval)
@@ -127,9 +129,11 @@ function TierCard({
         </div>
         <div className="mt-1.5 mb-5 min-h-[16px] font-mono text-xs text-fg-3">
           {!isFree && otherPrice.amountUsd > 0 && (interval === 'monthly' ? (
-            savings != null ? `or ${formatUsd(otherPrice.amountUsd)} ${labels.perYear} — save ${savings}%` : null
+            savings != null
+              ? labels.altYearly(formatUsd(otherPrice.amountUsd), savings)
+              : null
           ) : (
-            `or ${formatUsd(otherPrice.amountUsd)}${labels.perMonth}`
+            labels.altMonthly(formatUsd(otherPrice.amountUsd))
           ))}
         </div>
 
@@ -245,6 +249,8 @@ export function PricingPage({
               perMonth: t('billing.perMonth'),
               perYear: t('billing.perYear'),
               forever: t('billing.forever'),
+              altYearly: (amount, savings) => t('billing.altYearly', { amount, savings }),
+              altMonthly: (amount) => t('billing.altMonthly', { amount }),
             }}
           />
         ))}

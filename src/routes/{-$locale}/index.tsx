@@ -1,8 +1,7 @@
-import { seoCopy } from '@/features/i18n/core/pages'
+import { routeLocaleContext, seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { localeHead } from '@/features/seo/seo'
 import { getOrigin } from '@/features/seo/seo.fns'
-import type { Locale } from '@/features/i18n/locale'
 import { SiteNav } from '@/components/marketing/site-nav'
 import { Hero } from '@/components/marketing/hero'
 import { TechStrip } from '@/components/marketing/tech-strip'
@@ -17,10 +16,10 @@ const rootRoute = getRouteApi('__root__')
 export const Route = createFileRoute('/{-$locale}/')({
   staticData: { copy: ['home'] },
   loader: async () => ({ origin: await getOrigin() }),
-  head: ({ loaderData, params }) => {
+  head: ({ loaderData, match }) => {
     const origin = loaderData?.origin ?? ''
-    const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
-    const seo = seoCopy(locale, 'home')
+    const { locale, core } = routeLocaleContext(match)
+    const seo = seoCopy(core, 'home')
     const { meta, links } = localeHead({
       origin,
       locale,

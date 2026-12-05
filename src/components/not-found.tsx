@@ -1,30 +1,38 @@
 /**
  * 默认 404 页（router 的 defaultNotFoundComponent）。
- * 可能渲染在 I18nProvider / locale 布局之外，故用 locale 无关的纯文案 + 普通 <a> 回首页
- * （`/` 始终解析到默认语言；用普通 anchor 避免 typed-route 约束，404 整页跳转可接受）。
+ *
+ * 可能渲染在 I18nProvider / locale 布局之外，所以不能 `useTranslation()`：
+ * 从 pathname 猜语言，再懒加载对应语言的 core（不会把两种语言静态编进 entry）。
+ * SSR 时没有 window，先用默认语言，客户端挂载后切到真实语言。
  */
 import { useEffect } from 'react'
-import { APP_NAME } from '@/lib/brand'
+import { useLazyCore } from '@/features/i18n/provider'
+import { interpolate, localizePath } from '@/features/i18n/locale'
 
 export function NotFound() {
+  const { locale, core } = useLazyCore()
+  const copy = core?.errors
+  const title = copy?.notFoundTitle ?? 'Page not found'
+
   // document.title, not a rendered <title>: the root head() already emits one,
   // and React 19 hoisting would append a second (invalid, and browsers keep the first).
   useEffect(() => {
-    document.title = `Page not found — ${APP_NAME}`
-  }, [])
+    document.title = interpolate(copy?.pageNotFoundTitle ?? 'Page not found — {app}')
+  }, [copy])
+
   return (
     <main className="grid-bg flex min-h-screen flex-col items-center justify-center gap-[18px] p-8 text-center">
-      <span className="kicker">// route not found</span>
+      <span className="kicker">{copy?.notFoundKicker ?? '// route not found'}</span>
       <div className="font-display text-[120px] font-bold leading-none tracking-[-4px] text-primary">404</div>
-      <h1 className="font-display text-[28px] font-semibold tracking-[-0.6px]">Page not found</h1>
+      <h1 className="font-display text-[28px] font-semibold tracking-[-0.6px]">{title}</h1>
       <p className="m-0 max-w-[30em] text-base leading-relaxed text-fg-2">
-        This route never shipped. Check the URL or head back to safe harbor.
+        {copy?.notFoundBody ?? 'This route never shipped. Check the URL or head back to safe harbor.'}
       </p>
       <a
-        href="/"
+        href={localizePath(locale, '/')}
         className="inline-flex h-13 items-center gap-2 rounded-[6px] bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
       >
-        Back to home
+        {copy?.backHome ?? 'Back to home'}
       </a>
     </main>
   )

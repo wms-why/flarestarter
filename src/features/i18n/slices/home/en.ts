@@ -2,9 +2,7 @@ import type { Widen } from '@/features/i18n/widen'
 
 export const en = {
   marketing: {
-    heroTitlePre: 'Clone it. Ship on Cloudflare by ',
-    heroTitleHl: 'tonight',
-    heroTitlePost: '.',
+    heroTitle: 'Clone it. Ship on Cloudflare by <hl>tonight</hl>.',
     heroSubtitle: 'A Cloudflare-native SaaS starter. Auth, billing and an admin console — all wired up and production-ready out of the box.',
     gitClone: 'git clone',
     builtOn: '// built on',

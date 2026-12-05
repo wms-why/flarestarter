@@ -1,4 +1,5 @@
 import { useTranslation } from '@/features/i18n/provider'
+import { formatNumber } from '@/features/i18n/format'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -36,7 +37,7 @@ export function CreditPacks({
               <div>
                 <h3 className="m-0 text-[16px] font-semibold">{name}</h3>
                 <p className="m-0 mt-1 text-[13px] text-fg-3">
-                  {pack.credits.toLocaleString()} {t('credits.packCredits')}
+                  {formatNumber(pack.credits, locale)} {t('credits.packCredits')}
                 </p>
               </div>
               <span className="font-display text-[22px] font-semibold tabular-nums">{formatUsd(pack.amountUsd)}</span>

@@ -1,10 +1,11 @@
 import { Users, Activity, CreditCard, BadgeCheck, Coins } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { useTranslation } from '@/features/i18n/provider'
+import { formatNumber } from '@/features/i18n/format'
 import type { AdminStats } from '@/features/admin/middleware'
 
 export function StatsCards({ stats }: { stats: AdminStats }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const subs = stats.subscriptions
   const planTotal = subs.pro + subs.free
   const proPct = planTotal ? Math.round((subs.pro / planTotal) * 100) : 0
@@ -25,7 +26,7 @@ export function StatsCards({ stats }: { stats: AdminStats }) {
               <Icon size={16} /> {label}
             </div>
             <div className="font-display text-[30px] font-semibold tabular-nums tracking-[-0.8px] my-2 mb-1">
-              {value.toLocaleString()}
+              {formatNumber(value, locale)}
             </div>
           </Card>
         ))}
@@ -46,7 +47,7 @@ export function StatsCards({ stats }: { stats: AdminStats }) {
                 <Icon size={16} /> {label}
               </div>
               <div className="font-display text-[30px] font-semibold tabular-nums tracking-[-0.8px] my-2 mb-1">
-                {value.toLocaleString()}
+                {formatNumber(value, locale)}
               </div>
             </Card>
           ))}

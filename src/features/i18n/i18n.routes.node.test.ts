@@ -27,7 +27,7 @@ const SLICE_NAMESPACES: Record<CopyId, readonly string[]> = {
   feedback: ['feedback'],
 }
 
-const CORE_NAMESPACES = new Set(['common', 'chrome', 'seo'])
+const CORE_NAMESPACES = new Set(['common', 'chrome', 'errors', 'seo'])
 /** 只在服务端渲染，不进客户端切片表。 */
 const SERVER_NAMESPACES = new Set(['email'])
 const NS_TO_SLICE = new Map<string, CopyId>()
@@ -165,6 +165,35 @@ interface RouteInfo {
   used: Set<string>
 }
 
+/**
+ * 用 TypeScript AST 读 `staticData: { copy: [...] }`，而不是正则。
+ * 正则会被注释、换行、字符串里的方括号骗到；AST 只看真正的对象字面量。
+ */
+function copyIdsFrom(file: string): CopyId[] {
+  const src = fs.readFileSync(file, 'utf8')
+  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const out: CopyId[] = []
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === 'staticData' &&
+      ts.isObjectLiteralExpression(node.initializer)
+    ) {
+      for (const prop of node.initializer.properties) {
+        if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name) || prop.name.text !== 'copy') continue
+        if (!ts.isArrayLiteralExpression(prop.initializer)) continue
+        for (const element of prop.initializer.elements) {
+          if (ts.isStringLiteral(element)) out.push(element.text as CopyId)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  return out
+}
+
 function declaredFor(file: string): Set<CopyId> {
   const out = new Set<CopyId>()
   let dir = path.dirname(file)
@@ -172,9 +201,7 @@ function declaredFor(file: string): Set<CopyId> {
   while (dir.startsWith(LOCALE_ROOT) && dir !== stop) {
     const layout = path.join(dir, 'route.tsx')
     if (fs.existsSync(layout)) {
-      const src = fs.readFileSync(layout, 'utf8')
-      const m = src.match(/staticData:\s*\{\s*copy:\s*\[([^\]]*)\]/)
-      if (m) for (const q of m[1].matchAll(/'([^']+)'/g)) out.add(q[1] as CopyId)
+      for (const id of copyIdsFrom(layout)) out.add(id)
     }
     dir = path.dirname(dir)
   }
@@ -192,11 +219,11 @@ function routes(dir: string, out: string[] = []): string[] {
 
 const ROUTES: RouteInfo[] = routes(LOCALE_ROOT).map((file) => {
   const relative = path.relative(LOCALE_ROOT, file)
-  const declared = declaredFor(relative.startsWith('admin/') ? path.join(LOCALE_ROOT, 'admin/route.tsx') : file)
+  // 走整条祖先链（locale 布局 → admin/route → 页面自己），不再对 admin 做特判：
+  // 任意深度的嵌套 route.tsx 声明都会被收集。
+  const declared = declaredFor(file)
   // 页面自己也声明的 copy
-  const ownMatch = fs.readFileSync(file, 'utf8').match(/staticData:\s*\{\s*copy:\s*\[([^\]]*)\]/)
-  const own = new Set<CopyId>()
-  if (ownMatch) for (const q of ownMatch[1].matchAll(/'([^']+)'/g)) own.add(q[1] as CopyId)
+  const own = new Set<CopyId>(copyIdsFrom(file))
   for (const id of own) declared.add(id)
   return { file, relative, own, declared, used: usedNamespaces(file).ns }
 })
