@@ -34,9 +34,11 @@ FlareStarter — a Cloudflare-native SaaS starter on **TanStack Start + Cloudfla
 ### Rust core（Turso + R2，可选）
 
 `rust/flarestarter-core` 是常驻进程，不在 pnpm workspace 里。Worker 通过 Cloudflare
-Tunnel 调用它：`cloudflared` 从 VPS 主动外连（零公网入口），Worker 侧走 Workers
-VPC binding（`vpc_networks`），每个请求带 HMAC 签名（`X-Signature` + `X-Timestamp`
-+ `X-Request-Id`，±5 分钟窗口 + 重放去重）。完整契约（规范串、端点、错误码、队列
+Tunnel 调用它：`cloudflared` 从 VPS 主动外连（零公网入口），Worker 侧用
+`RUST_CORE_TRANSPORT` 选路 —— `binding`（Workers VPC，`vpc_networks`，源站不公开）、
+`http`（直连隧道 hostname + Cloudflare Access service token、内网地址或 localhost）、
+`auto`（默认，有 binding 就 binding，否则 http）。两种路的签名完全一致：每个请求带
+`X-Signature` + `X-Timestamp` + `X-Request-Id`，±5 分钟窗口 + 重放去重。完整契约（规范串、端点、错误码、队列
 语义）见 [Rust 内核](/docs/platform/rust-core)，部署见
 `rust/flarestarter-core/deploy/README.md`。
 
@@ -52,6 +54,9 @@ VPC binding（`vpc_networks`），每个请求带 HMAC 签名（`X-Signature` + 
   （只守 status 会让过期租约覆盖新一次尝试）；handler 必须幂等（至少一次投递）。
 - **密钥与 payload 不进日志。** 客户端只看到 `401 unauthorized`，具体原因只写
   `tracing`。
+- **配置按环境分文件。** core 读 `config.<CORE_ENV>.toml`（`dev` 是默认，
+  `production` 由 systemd unit 指定），两个文件从不共用密钥或数据库；模板是
+  `config.dev.toml.example` / `config.prod.toml.example`，真实文件 gitignore。
 
 门禁：`pnpm core:lint`（fmt + clippy -D warnings）与 `pnpm core:test`；更细的
 crate 规则见 `rust/AGENTS.md`。
@@ -66,7 +71,7 @@ pnpm build             # vite build
 pnpm db:migrate:local  # apply D1 migrations locally
 pnpm deploy:prod       # CLOUDFLARE_ENV=production build + wrangler deploy (staging: deploy:staging)
 
-pnpm dev:core          # run the Rust core locally (needs rust/flarestarter-core/config.toml)
+pnpm dev:core          # run the Rust core locally (needs rust/flarestarter-core/config.dev.toml)
 pnpm core:lint         # cargo fmt --check + cargo clippy -D warnings
 pnpm core:test         # cargo test
 pnpm core:secret       # print a fresh RUST_CORE_HMAC_SECRET

@@ -39,7 +39,7 @@ From the repository root (wrappers):
 ```bash
 pnpm core:lint     # fmt --check + clippy -D warnings
 pnpm core:test     # cargo test
-pnpm dev:core      # run the core locally against ./flarestarter-core/config.toml
+pnpm dev:core      # run the core locally against ./flarestarter-core/config.dev.toml
 pnpm core:build    # release build
 pnpm core:secret   # print a fresh HMAC shared secret
 pnpm core:migrate  # apply migrations and exit
@@ -49,8 +49,8 @@ Local development:
 
 ```bash
 cd rust/flarestarter-core
-cp config.toml.example config.toml     # then set [http] hmac_secrets
-chmod 600 config.toml
+cp config.dev.toml.example config.dev.toml   # then set [http] hmac_secrets
+chmod 600 config.dev.toml                    # CORE_ENV=dev is the default
 cargo run -p flarestarter-core          # 127.0.0.1:8080, file:./data/core.db
 ```
 

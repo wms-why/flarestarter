@@ -219,7 +219,7 @@ pub async fn list_objects(
 fn require_r2(state: &AppState) -> Result<&Arc<R2Client>, AppError> {
     state.r2.as_ref().ok_or_else(|| {
         AppError::NotImplemented(
-            "object storage is not configured on this instance: add an [r2] section to config.toml"
+            "object storage is not configured on this instance: add an [r2] section to the config file"
                 .to_string(),
         )
     })

@@ -100,6 +100,9 @@ export async function callRustCoreRaw(
   const init: RequestInit = {
     method,
     headers: {
+      // Access service-token headers first: they are consumed at the edge and
+      // are deliberately outside the signature (see `transport.ts`).
+      ...transport.accessHeaders,
       ...headers,
       ...(body.contentType ? { 'content-type': body.contentType } : {}),
     },

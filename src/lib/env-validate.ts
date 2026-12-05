@@ -92,6 +92,9 @@ const envSchema = z
     RUST_CORE_BASE_URL: optional,
     RUST_CORE_HMAC_SECRET: optional,
     RUST_CORE_TIMEOUT_MS: optional,
+    RUST_CORE_TRANSPORT: optional,
+    RUST_CORE_ACCESS_CLIENT_ID: optional,
+    RUST_CORE_ACCESS_CLIENT_SECRET: optional,
   })
   .superRefine((env, ctx) => {
     // OAuth: half a pair is always a misconfiguration.
@@ -178,6 +181,31 @@ const envSchema = z
           message:
             'RUST_CORE_HMAC_SECRET must be at least 32 characters when RUST_CORE_ENABLED is true ' +
             '(generate one with `flarestarter-core gen-secret`)',
+        })
+      }
+      // A typo here would land on `auto`, which looks identical on a host that
+      // *has* the binding — until it does not, and traffic quietly takes the
+      // public path. Judges the same values `transport.ts` accepts.
+      const transport = env.RUST_CORE_TRANSPORT?.trim().toLowerCase() ?? ''
+      if (transport && transport !== 'auto' && transport !== 'binding' && transport !== 'http') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RUST_CORE_TRANSPORT'],
+          message: `RUST_CORE_TRANSPORT must be auto, binding or http (got "${env.RUST_CORE_TRANSPORT}")`,
+        })
+      }
+      // Access service tokens are all-or-nothing, like every other credential
+      // pair here: half of one sends a single header and gets a 302 to a login
+      // page, which surfaces as "the core is unreachable" and hides the cause.
+      const accessId = env.RUST_CORE_ACCESS_CLIENT_ID?.trim() ?? ''
+      const accessSecret = env.RUST_CORE_ACCESS_CLIENT_SECRET?.trim() ?? ''
+      if (!!accessId !== !!accessSecret) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [accessId ? 'RUST_CORE_ACCESS_CLIENT_SECRET' : 'RUST_CORE_ACCESS_CLIENT_ID'],
+          message:
+            'Access service tokens: set both RUST_CORE_ACCESS_CLIENT_ID and ' +
+            'RUST_CORE_ACCESS_CLIENT_SECRET, or neither',
         })
       }
     } else if (env.RUST_CORE_ENABLED && parseBoolSwitch(env.RUST_CORE_ENABLED) === null) {

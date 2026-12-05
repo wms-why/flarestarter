@@ -124,6 +124,16 @@
 		"RUST_CORE_HMAC_SECRET": "",
 		// Per-request budget in ms. Blank = 10000.
 		"RUST_CORE_TIMEOUT_MS": "",
+		// How to reach the core: "auto" (blank; binding when bound, else HTTP),
+		// "binding" (Workers VPC only — refuses to fall back to the public
+		// path), or "http" (plain fetch to RUST_CORE_BASE_URL, e.g. the tunnel
+		// hostname behind Cloudflare Access, a LAN address, or localhost).
+		"RUST_CORE_TRANSPORT": "",
+		// Cloudflare Access service token, for RUST_CORE_TRANSPORT=http in front
+		// of a tunnel. Set both or neither; they go outside the signature, so
+		// rotating them needs no deployment of the core.
+		"RUST_CORE_ACCESS_CLIENT_ID": "",
+		"RUST_CORE_ACCESS_CLIENT_SECRET": "",
 	},
 	/**
 	 * Static Assets

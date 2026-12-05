@@ -14,6 +14,19 @@ workspace is one release unit outside pnpm and outside Cloudflare Workers.
   `worker::Registry::with_builtins()` / your own `Registry::with(...)` in `main`.
   Do not grow a second long-running service inside this crate.
 
+## Configuration
+
+- **One file per environment, chosen by `CORE_ENV`.** `config.dev.toml` for
+  `dev` (the default), `config.prod.toml` for `production`; `--config` /
+  `CORE_CONFIG` override the lookup. The names are what keep a stray `cargo run`
+  off the production database, so never add a shared `config.toml` fallback in
+  new code — the legacy name is accepted only so older deployments keep booting.
+- **Both templates live in the crate** (`config.dev.toml.example`,
+  `config.prod.toml.example`) and both must stay runnable: adding a required key
+  means editing both.
+- **`CORE_ENV` is a filename fragment.** Only `[A-Za-z0-9_-]`; refuse rather than
+  sanitise, because a rewritten value is a process aimed at the wrong database.
+
 ## Commands
 
 From `rust/`: `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`,

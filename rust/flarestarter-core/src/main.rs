@@ -221,8 +221,9 @@ Usage:
   flarestarter-core gen-secret            print a new HMAC shared secret
   flarestarter-core help
 
-Configuration is read from config.toml (or --config <path>, or CORE_CONFIG).
-See config.toml.example in this crate.",
+Configuration is read from config.<CORE_ENV>.toml — CORE_ENV defaults to dev,
+the systemd unit sets production (or pass --config <path>, or CORE_CONFIG).
+See config.dev.toml.example and config.prod.toml.example in this crate.",
         version = flarestarter_core::VERSION
     );
 }

@@ -1,10 +1,16 @@
-//! Configuration: `config.toml`, and nothing else.
+//! Configuration: one file per environment — `config.dev.toml`, `config.prod.toml`.
 //!
-//! `CORE_CONFIG` and `RUST_LOG` are the only environment variables this process
-//! reads. Everything else — the shared secrets, the Turso URL and token, the R2
-//! credentials — lives in one file with `0600`/`0640` permissions, because a
-//! secret that is also an environment variable ends up in `systemctl show` and
-//! in every crash dump.
+//! `CORE_ENV`, `CORE_CONFIG` and `RUST_LOG` are the only environment variables
+//! this process reads. Everything else — the shared secrets, the Turso URL and
+//! token, the R2 credentials — lives in that file with `0600`/`0640`
+//! permissions, because a secret that is also an environment variable ends up in
+//! `systemctl show` and in every crash dump.
+//!
+//! Splitting by environment rather than by flag is what keeps a dev run from
+//! reaching production Turso: `CORE_ENV=dev` (the default) reads
+//! `config.dev.toml`, a systemd unit sets `CORE_ENV=production` and gets
+//! `config.prod.toml`, and the two files never share a name, a secret or a
+//! database. Pass `--config <path>` (or `CORE_CONFIG`) to override both.
 //!
 //! Unknown keys are a startup error (`deny_unknown_fields`): a typo in
 //! `hmac_secrets` that is silently ignored would leave the API accepting traffic
@@ -22,8 +28,17 @@ use serde::Deserialize;
 
 use crate::r2::R2Config;
 
-/// Where the config file is looked up when `--config` / `CORE_CONFIG` is absent.
-const DEFAULT_PATHS: &[&str] = &["config.toml", "/etc/flarestarter-core/config.toml"];
+/// Environment used when `CORE_ENV` is absent. The default is the safe one: a
+/// bare `cargo run` on a developer machine must never pick up production.
+const DEFAULT_ENV: &str = "dev";
+
+/// Directory searched for `config.<env>.toml` when `--config` / `CORE_CONFIG`
+/// is absent, in order: the working directory first, then the packaged location.
+const SEARCH_DIRS: &[&str] = &[".", "/etc/flarestarter-core"];
+
+/// Pre-split layout, still accepted so an existing deployment keeps booting
+/// after an upgrade. Deprecated in favour of the env-keyed names.
+const LEGACY_NAMES: &[&str] = &["config.toml"];
 
 /// Shortest shared secret accepted. 32 characters of `openssl rand -hex 32`
 /// output is 128 bits of entropy; anything shorter is a mistake, not a choice.
@@ -203,7 +218,7 @@ fn default_backoff_max_ms() -> u64 {
 // ---------------------------------------------------------------------------
 
 impl Config {
-    /// Load from `explicit`, else `CORE_CONFIG`, else the default search path.
+    /// Load from `explicit`, else `CORE_CONFIG`, else `config.<CORE_ENV>.toml`.
     pub fn load(explicit: Option<&Path>) -> Result<Self> {
         let path = resolve_path(explicit)?;
         let text = std::fs::read_to_string(&path)
@@ -314,16 +329,65 @@ fn resolve_path(explicit: Option<&Path>) -> Result<PathBuf> {
             return Ok(PathBuf::from(from_env));
         }
     }
-    for candidate in DEFAULT_PATHS {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return Ok(path);
+
+    let environment = environment_name(std::env::var("CORE_ENV").ok().as_deref())?;
+    let candidates = candidate_paths(&environment);
+    for candidate in &candidates {
+        if Path::new(candidate).is_file() {
+            return Ok(PathBuf::from(candidate));
         }
     }
+
+    // Point at the template that matches the environment asked for: `dev` is
+    // the local shape, anything else wants the host shape with Turso and R2.
+    let template = if environment == DEFAULT_ENV {
+        "config.dev.toml.example"
+    } else {
+        "config.prod.toml.example"
+    };
     bail!(
-        "no config file found: pass --config <path>, set CORE_CONFIG, or create one of {}",
-        DEFAULT_PATHS.join(", ")
+        "no config file found for CORE_ENV={environment}: pass --config <path>, set \
+         CORE_CONFIG, or create one of {}\n\
+         `cp {template} config.{environment}.toml` is the shortest start.",
+        candidates.join(", ")
     )
+}
+
+/// The `CORE_ENV` value, validated.
+///
+/// The name becomes part of a filename, so it may not be a path: `..` or a `/`
+/// would let an environment variable pick a different directory than intended.
+/// Anything outside `[A-Za-z0-9_-]` is refused rather than sanitised, because
+/// silently rewriting `CORE_ENV=prod/../dev` to something else is how a dev
+/// process ends up on a production database.
+fn environment_name(raw: Option<&str>) -> Result<String> {
+    let name = raw
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(DEFAULT_ENV);
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        bail!("CORE_ENV must match [A-Za-z0-9_-]+ (got {name:?}); it is part of a filename");
+    }
+    Ok(name.to_string())
+}
+
+/// Files to try for an environment, in order. `dev` is spelled out as
+/// `config.dev.toml` — no shorthand, so `ls config.*.toml` lists every
+/// environment there is.
+fn candidate_paths(environment: &str) -> Vec<String> {
+    let mut paths: Vec<String> = SEARCH_DIRS
+        .iter()
+        .map(|dir| format!("{dir}/config.{environment}.toml"))
+        .collect();
+    paths.extend(
+        SEARCH_DIRS
+            .iter()
+            .flat_map(|dir| LEGACY_NAMES.iter().map(move |name| format!("{dir}/{name}"))),
+    );
+    paths
 }
 
 impl Config {
@@ -397,6 +461,37 @@ mod tests {
         ))
         .unwrap_err();
         assert!(format!("{err}").contains("bucket"), "{err}");
+    }
+
+    #[test]
+    fn the_default_environment_is_dev() {
+        assert_eq!(environment_name(None).unwrap(), "dev");
+        assert_eq!(environment_name(Some("  ")).unwrap(), "dev");
+        assert_eq!(
+            environment_name(Some(" production ")).unwrap(),
+            "production"
+        );
+    }
+
+    /// `CORE_ENV` is pasted into a filename, so a separator has to be refused —
+    /// a sanitising rewrite is what would let `prod/../dev` resolve elsewhere.
+    #[test]
+    fn an_environment_with_a_separator_is_rejected() {
+        for bad in ["prod/../../dev", "..", "prod\\dev", "a b"] {
+            let err = environment_name(Some(bad)).unwrap_err();
+            assert!(format!("{err}").contains("CORE_ENV"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn candidates_are_env_first_then_legacy() {
+        let paths = candidate_paths("production");
+        assert_eq!(paths[0], "./config.production.toml");
+        assert_eq!(paths[1], "/etc/flarestarter-core/config.production.toml");
+        // Legacy last: the env-keyed file always wins when both exist.
+        assert_eq!(paths[2], "./config.toml");
+        assert_eq!(paths[3], "/etc/flarestarter-core/config.toml");
+        assert!(!paths.iter().any(|p| p.contains("config.toml.toml")));
     }
 
     #[test]

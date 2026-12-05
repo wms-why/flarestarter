@@ -317,6 +317,49 @@ test('RUST_CORE_ENABLED=true without an address or secret fails startup', () => 
   )
 })
 
+test('the transport mode must be one of the three spellings', () => {
+  const base = {
+    ...ok,
+    RUST_CORE_ENABLED: 'true',
+    RUST_CORE_BASE_URL: 'http://flarestarter-core.internal:8080',
+    RUST_CORE_HMAC_SECRET: RUST_SECRET,
+  }
+  for (const RUST_CORE_TRANSPORT of ['auto', 'binding', 'http', ' HTTP ']) {
+    expect(validateEnv({ ...base, RUST_CORE_TRANSPORT }).errors).toEqual([])
+  }
+  // "bindng" reading as auto is the failure mode: it works until the binding
+  // is gone, then takes the public path without anyone noticing.
+  const r = validateEnv({ ...base, RUST_CORE_TRANSPORT: 'bindng' })
+  expect(r.errors).toEqual(
+    expect.arrayContaining([expect.stringContaining('must be auto, binding or http')]),
+  )
+})
+
+test('an Access service token is all-or-nothing', () => {
+  const base = {
+    ...ok,
+    RUST_CORE_ENABLED: 'true',
+    RUST_CORE_BASE_URL: 'https://core.example.com',
+    RUST_CORE_HMAC_SECRET: RUST_SECRET,
+    RUST_CORE_TRANSPORT: 'http',
+  }
+  expect(
+    validateEnv({
+      ...base,
+      RUST_CORE_ACCESS_CLIENT_ID: 'id.access',
+      RUST_CORE_ACCESS_CLIENT_SECRET: 'secret',
+    }).errors,
+  ).toEqual([])
+  for (const half of [
+    { RUST_CORE_ACCESS_CLIENT_ID: 'id.access' },
+    { RUST_CORE_ACCESS_CLIENT_SECRET: 'secret' },
+  ]) {
+    expect(validateEnv({ ...base, ...half }).errors).toEqual(
+      expect.arrayContaining([expect.stringContaining('set both')]),
+    )
+  }
+})
+
 test('a non-URL or short secret is refused when the switch is on', () => {
   const r = validateEnv({
     ...ok,

@@ -12,8 +12,10 @@ Group=flarestarter
 # is the sole ingress. Nothing here needs a privileged port.
 ExecStart=/usr/local/bin/flarestarter-core serve
 Environment=RUST_LOG=info
-# The config path is also the default; spelled out so `systemctl cat` shows it.
-Environment=CORE_CONFIG=/etc/flarestarter-core/config.toml
+# Resolves /etc/flarestarter-core/config.prod.toml. Spelled out so
+# `systemctl cat` shows which environment is running; `CORE_CONFIG=<path>`
+# would override the whole lookup instead.
+Environment=CORE_ENV=production
 WorkingDirectory=/var/lib/flarestarter-core
 
 Restart=always

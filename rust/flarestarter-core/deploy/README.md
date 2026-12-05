@@ -51,11 +51,15 @@ scp target/x86_64-unknown-linux-gnu/release/flarestarter-core vps:/usr/local/bin
 
 ## 3. Configure
 
+The host reads `config.prod.toml` because the unit sets `CORE_ENV=production`;
+there is no shared `config.toml` between environments.
+
 ```bash
 flarestarter-core gen-secret          # the shared secret, 64 hex chars
 install -m 0640 -o root -g flarestarter \
-  rust/flarestarter-core/config.toml.example /etc/flarestarter-core/config.toml
-$EDITOR /etc/flarestarter-core/config.toml
+  rust/flarestarter-core/config.prod.toml.example \
+  /etc/flarestarter-core/config.prod.toml
+$EDITOR /etc/flarestarter-core/config.prod.toml
 ```
 
 Fill in at least `[turso]` (cloud URL + token) and `[http] hmac_secrets`.
@@ -65,8 +69,7 @@ works.
 Then apply the schema once, as the service user:
 
 ```bash
-sudo -u flarestarter CORE_CONFIG=/etc/flarestarter-core/config.toml \
-  flarestarter-core migrate
+sudo -u flarestarter CORE_ENV=production flarestarter-core migrate
 ```
 
 ## 4. Run it under systemd
@@ -107,7 +110,18 @@ cloudflared service install <TUNNEL_TOKEN>
 systemctl status cloudflared --no-pager
 ```
 
-Requirements specific to Workers VPC:
+Two ways for the Worker to reach this core, both supported at once
+(`RUST_CORE_TRANSPORT` on the Worker side, `auto` by default):
+
+- **`binding`** — Workers VPC. Private, origin never named publicly, nothing to
+  authorise. Needs the requirements below and the tunnel UUID.
+- **`http`** — a plain `fetch()` to the tunnel's own hostname (or any HTTP
+  address that reaches port 8080). This is what local dev already uses; on the
+  internet it means putting Cloudflare Access in front, with a service token on
+  the Worker side (`RUST_CORE_ACCESS_CLIENT_ID` / `_SECRET`), since the HMAC
+  only authorises the *caller*, not the *network*.
+
+Requirements specific to Workers VPC (skip them if you only use `http`):
 
 - `cloudflared` **2025.7.0 or newer**.
 - QUIC transport: outbound **UDP 7844** must be allowed. The connector will fall
@@ -144,6 +158,19 @@ the tunnel → *Configure* / the URL in the browser):
 
 Named environments (`env.staging`, `env.production`) do **not** inherit it;
 repeat the block in each one you deploy.
+
+The alternative is a tunnel ingress rule plus a service token:
+
+```bash
+# tunnel config (remotely managed): point a hostname at the loopback port
+#   flarestarter-core.example.com -> http://127.0.0.1:8080
+# then protect it with Access (Self-hosted application + a service token)
+# and give the Worker RUST_CORE_TRANSPORT=http, the tunnel URL, and the token
+# as RUST_CORE_ACCESS_CLIENT_ID / RUST_CORE_ACCESS_CLIENT_SECRET.
+```
+
+The signature is identical either way — the transport only decides who owns the
+TCP connection.
 
 Then the Worker side:
 
@@ -192,7 +219,7 @@ To rotate the shared secret without downtime:
    are now accepted.
 2. `wrangler secret put RUST_CORE_HMAC_SECRET` with the new value and deploy the
    Worker.
-3. Remove the old entry from `config.toml` and restart.
+3. Remove the old entry from `config.prod.toml` and restart.
 
 Reversing the order fails every request in between, because the core no longer
 knows the secret the Worker is still sending.

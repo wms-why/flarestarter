@@ -35,6 +35,11 @@ RUST_CORE_ENABLED=
 RUST_CORE_BASE_URL=
 RUST_CORE_HMAC_SECRET=
 RUST_CORE_TIMEOUT_MS=
+# auto（默认：有 binding 走 binding，否则走 HTTP）/ binding（只走 VPC）/ http（直连）
+RUST_CORE_TRANSPORT=
+# 只有 RUST_CORE_TRANSPORT=http 且前面挂了 Cloudflare Access 才需要，两个一起填
+RUST_CORE_ACCESS_CLIENT_ID=
+RUST_CORE_ACCESS_CLIENT_SECRET=
 # Social OAuth — blank hides that provider's button
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
