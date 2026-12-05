@@ -1,18 +1,17 @@
-import { en, type Dict } from './dictionaries/en'
-import { zh } from './dictionaries/zh'
+import type { Dict } from './dictionaries/en'
+import type { TranslationArgs, TranslationKey } from './keys'
 import { APP_NAME } from '@/lib/brand'
 
 export const locales = ['en', 'zh'] as const
 export type Locale = (typeof locales)[number]
 export const defaultLocale: Locale = 'en'
 
-export const dictionaries: Record<Locale, Dict> = { en, zh }
-
 export function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && (locales as readonly string[]).includes(value)
 }
 
-type Params = Record<string, string | number>
+/** 插值参数表。值允许显式 `undefined`——语义是「没传」，见 `interpolate()` 的注释。 */
+type Params = Record<string, string | number | undefined>
 
 /**
  * 全局插值参数：`{app}` 在**所有**文案里解析成当前构建的品牌名。
@@ -33,21 +32,54 @@ const GLOBAL_PARAMS: Params = { app: APP_NAME }
  *
  * `{app}` 来自全局参数，调用点显式传的同名参数可以覆盖它。
  * 未知占位符**原样保留**（`{unknown}`）——宁可露出占位符，也不要静默吞掉排查线索。
+ *
+ * 显式传 `{ app: undefined }` 视为**没传**：`{...params}` 会把全局值覆盖成 `undefined`，
+ * 而 `name in merged` 仍然为真，于是整条文案里的品牌名会变成字面的 `"undefined"`。调用点的
+ * `app` 常常来自「可能为空」的配置，所以按值判断（而不是 `in`）才守得住这条不变量。
  */
 export function interpolate(value: string, params?: Params): string {
   const merged: Params = { ...GLOBAL_PARAMS, ...params }
-  return value.replace(/\{(\w+)\}/g, (_, name: string) =>
-    name in merged ? String(merged[name]) : `{${name}}`,
-  )
+  return value.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const resolved = merged[name] ?? GLOBAL_PARAMS[name]
+    return resolved === undefined ? `{${name}}` : String(resolved)
+  })
 }
 
-/** 按点路径取文案；缺失回退 key；支持 {var} 插值（`{app}` 缺省可用）。 */
-export function translate(dict: Dict, key: string, params?: Params): string {
+/**
+ * 按点路径取文案，**不做**缺失处理——给测试/工具检查「这个 key 到底存在吗」。
+ * 运行时请用 `translate()`。
+ */
+export function lookup(dict: unknown, key: string): string | undefined {
   const value = key.split('.').reduce<unknown>((acc, part) => {
     if (acc && typeof acc === 'object' && part in acc) return (acc as Record<string, unknown>)[part]
     return undefined
   }, dict)
-  if (typeof value !== 'string') return key
+  return typeof value === 'string' ? value : undefined
+}
+
+/** 缺 key 时：生产只上报（页面回退成 key 本身，便于线上定位），开发直接抛错。
+ *  静默回退是历史上最贵的坑——文案 key 拼错后只有肉眼能发现。 */
+function reportMissingKey(key: string): void {
+  console.error(`[i18n] missing translation key: ${key}`)
+  if (import.meta.env.DEV) {
+    throw new Error(
+      `[i18n] missing translation key: ${key} — 修字典或去掉这个调用（DEV 下缺 key 直接抛错）`,
+    )
+  }
+}
+
+/** 按点路径取文案；缺失上报（DEV 抛错）；支持 {var} 插值（`{app}` 缺省可用）。 */
+export function translate<K extends TranslationKey>(
+  dict: Dict,
+  key: K,
+  ...args: TranslationArgs<K>
+): string {
+  const params = args[0] as Params | undefined
+  const value = lookup(dict, key)
+  if (value === undefined) {
+    reportMissingKey(key)
+    return key
+  }
   // 注意这里**不能**提前 `if (!params) return value` 返回：`common.appName` 这类不传参的
   // 调用同样要拿到 `{app}` 的替换结果，否则整站会渲染出字面的 `{app}`。
   return interpolate(value, params)

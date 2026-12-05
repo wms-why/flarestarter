@@ -32,7 +32,7 @@ function RustCoreAdmin() {
       }}
       isPro={false}
       active="admin-rust"
-      crumb={t('admin.navAdmin')}
+      crumb={t('chrome.navAdmin')}
     >
       <div className="mb-6">
         <h1 className="page-h">{t('rust.title')}</h1>

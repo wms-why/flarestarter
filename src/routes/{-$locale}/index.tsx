@@ -1,3 +1,4 @@
+import { seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { localeHead } from '@/features/seo/seo'
 import { getOrigin } from '@/features/seo/seo.fns'
@@ -10,24 +11,21 @@ import { FeatureGrid } from '@/components/marketing/feature-grid'
 import { AgentSection } from '@/components/marketing/agent-section'
 import { CTA } from '@/components/marketing/cta'
 import { Footer } from '@/components/marketing/footer'
-import { APP_NAME } from '@/lib/brand'
 
 const rootRoute = getRouteApi('__root__')
 
 export const Route = createFileRoute('/{-$locale}/')({
+  staticData: { copy: ['home'] },
   loader: async () => ({ origin: await getOrigin() }),
   head: ({ loaderData, params }) => {
     const origin = loaderData?.origin ?? ''
     const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
+    const seo = seoCopy(locale, 'home')
     const { meta, links } = localeHead({
       origin,
       locale,
       path: '/',
-      title: APP_NAME,
-      description:
-        locale === 'zh'
-          ? `${APP_NAME}——Cloudflare 原生的 SaaS 起步模板。克隆即用，部署到 Workers。`
-          : `${APP_NAME} — the Cloudflare-native SaaS starter. Clone it and ship on Workers.`,
+      ...seo,
     })
     return { meta, links }
   },

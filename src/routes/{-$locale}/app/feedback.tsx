@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { fmtDate } from '@/lib/format-date'
 
 export const Route = createFileRoute('/{-$locale}/app/feedback')({
+  staticData: { copy: ['feedback'] },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   loader: async ({ params }) => {
     const [user, items] = await Promise.all([
@@ -66,7 +67,7 @@ function FeedbackPage() {
   }
 
   return (
-    <AppShell user={user} active="feedback" crumb={t('feedback.nav')}>
+    <AppShell user={user} active="feedback" crumb={t('chrome.navFeedback')}>
       <div className="mb-6">
         <h1 className="page-h">{t('feedback.title')}</h1>
         <p className="mt-1.5 text-[14.5px] text-fg-2">{t('feedback.subtitle')}</p>
@@ -101,7 +102,7 @@ function FeedbackPage() {
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{f.title}</span>
                     <Badge variant={STATUS_VARIANT[f.status as FeedbackStatus] ?? 'free'}>
-                      {t(`feedback.status.${f.status}`)}
+                      {t(`feedback.status.${f.status as FeedbackStatus}`)}
                     </Badge>
                   </div>
                   {f.body && <p className="mb-0 mt-1.5 text-sm text-fg-2 line-clamp-3">{f.body}</p>}

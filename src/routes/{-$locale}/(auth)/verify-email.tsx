@@ -9,7 +9,8 @@ import { AuthCard, Field } from '@/features/auth/components/auth-card'
 import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/{-$locale}/(auth)/verify-email')({
-  head: ({ params }) => authPageHead(params, 'verifyTitle'),
+  staticData: { copy: ['auth'] },
+  head: ({ params }) => authPageHead(params, 'verify'),
   component: Verify,
 })
 

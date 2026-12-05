@@ -1,4 +1,10 @@
 import { tierById, priceFor, formatUsd, annualSavingsPct, localize, type Interval, type LocalizedText } from './plans'
+// 非 React 路径：locale 由调用方传入（checkout 的 loader），只取 billing 一个切片，
+// 比 import 整份 `dictionaries`（含 email 文案）小一个数量级。组件里仍必须走 t()。
+// eslint-disable-next-line no-restricted-imports
+import { en as billingEn } from './i18n/en'
+// eslint-disable-next-line no-restricted-imports
+import { zh as billingZh } from './i18n/zh'
 
 /**
  * Everything the checkout page needs to describe an order, computed once on the
@@ -38,10 +44,11 @@ export function buildOrderSummary(tierId: string | null | undefined, interval: I
   // still advertise "or $90 / year — save 17%", exactly as the pricing card does.
   const savingsPct = annualSavingsPct(tier)
 
+  // 节奏后缀也是文案，跟 perMonth/perYear 共用一份字典，别在代码里写双语字面量。
+  const billing = locale === 'zh' ? billingZh : billingEn
   const cadence = (i: Interval): string => {
     if (tier.id === 'free') return ''
-    if (i === 'monthly') return locale === 'zh' ? ' / 月' : ' / month'
-    return locale === 'zh' ? ' / 年' : ' / year'
+    return ` ${i === 'monthly' ? billing.billing.perMonth : billing.billing.perYear}`
   }
 
   // The free tier has no interval, so offering "or $0 / year" would be noise.

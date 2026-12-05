@@ -1,4 +1,6 @@
-import { dictionaries, type Locale } from '@/features/i18n/locale'
+import type { Locale } from '@/features/i18n/locale'
+import { en } from './i18n/en'
+import { zh } from './i18n/zh'
 
 interface RenderInput {
   template: 'verify-email' | 'reset-password' | 'pro-activated'
@@ -11,7 +13,7 @@ function esc(s: string): string {
 }
 
 export async function renderEmail(input: RenderInput): Promise<{ subject: string; html: string; text: string }> {
-  const dict = dictionaries[input.locale]
+  const dict = input.locale === 'zh' ? zh : en
   const k =
     input.template === 'verify-email' ? dict.email.verify
     : input.template === 'reset-password' ? dict.email.reset

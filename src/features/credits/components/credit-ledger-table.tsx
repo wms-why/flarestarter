@@ -2,7 +2,7 @@ import { useTranslation } from '@/features/i18n/provider'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { fmtDate } from '@/lib/format-date'
-import { ledgerKindLabel } from '../credits.core'
+import { ledgerKindLabel } from '../ledger-label'
 import type { CreditLedgerRow } from '../credits.schema'
 
 /**

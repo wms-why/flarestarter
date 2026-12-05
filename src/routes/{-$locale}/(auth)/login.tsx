@@ -12,7 +12,8 @@ import { SocialButtons } from '@/features/auth/components/social-buttons'
 import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/{-$locale}/(auth)/login')({
-  head: ({ params }) => authPageHead(params, 'loginTitle'),
+  staticData: { copy: ['auth'] },
+  head: ({ params }) => authPageHead(params, 'login'),
   loader: async () => {
     const [providers, turnstileSiteKey] = await Promise.all([
       getEnabledSocialProviders(),

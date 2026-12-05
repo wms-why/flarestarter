@@ -73,64 +73,64 @@ export function AppShell({
         <div className={rail ? 'brand justify-center' : 'brand'}>
           <Logo compact={rail} />
         </div>
-        {grp(t('app.navWorkspace'))}
-        <Link to="/{-$locale}/app" activeProps={{}} className={item(active === 'dashboard')} title={t('app.dashboard')}>
+        {grp(t('chrome.navWorkspace'))}
+        <Link to="/{-$locale}/app" activeProps={{}} className={item(active === 'dashboard')} title={t('chrome.navDashboard')}>
           <Home size={18} className="shrink-0" />
-          {label(t('app.dashboard'))}
+          {label(t('chrome.navDashboard'))}
         </Link>
-        <Link to="/{-$locale}/app/pro" activeProps={{}} className={item(active === 'pro')} title={t('app.proDemo')}>
+        <Link to="/{-$locale}/app/pro" activeProps={{}} className={item(active === 'pro')} title={t('chrome.navProDemo')}>
           <Sparkles size={18} className="shrink-0" />
-          {label(t('app.proDemo'))}
+          {label(t('chrome.navProDemo'))}
           {!rail && <Badge variant="pro" className="ml-auto">Pro</Badge>}
         </Link>
-        <Link to="/{-$locale}/app/feedback" activeProps={{}} className={item(active === 'feedback')} title={t('feedback.nav')}>
+        <Link to="/{-$locale}/app/feedback" activeProps={{}} className={item(active === 'feedback')} title={t('chrome.navFeedback')}>
           <MessageSquare size={18} className="shrink-0" />
-          {label(t('feedback.nav'))}
+          {label(t('chrome.navFeedback'))}
         </Link>
         {creditsEnabled && (
-          <Link to="/{-$locale}/app/credits" activeProps={{}} className={item(active === 'credits')} title={t('credits.nav')}>
+          <Link to="/{-$locale}/app/credits" activeProps={{}} className={item(active === 'credits')} title={t('chrome.navCredits')}>
             <Coins size={18} className="shrink-0" />
-            {label(t('credits.nav'))}
+            {label(t('chrome.navCredits'))}
           </Link>
         )}
-        {grp(t('app.navAccount'))}
-        <Link to="/{-$locale}/app/account" activeProps={{}} className={item(active === 'account')} title={t('app.account')}>
+        {grp(t('chrome.navAccount'))}
+        <Link to="/{-$locale}/app/account" activeProps={{}} className={item(active === 'account')} title={t('chrome.navAccount')}>
           <Settings size={18} className="shrink-0" />
-          {label(t('app.account'))}
+          {label(t('chrome.navAccount'))}
         </Link>
         {user.role === 'admin' && (
           <>
-            {grp(t('admin.navAdmin'))}
-            <Link to="/{-$locale}/admin" activeProps={{}} className={item(active === 'admin-dashboard')} title={t('admin.dashboard')}>
+            {grp(t('chrome.navAdmin'))}
+            <Link to="/{-$locale}/admin" activeProps={{}} className={item(active === 'admin-dashboard')} title={t('chrome.adminOverview')}>
               <Gauge size={18} className="shrink-0" />
-              {label(t('admin.dashboard'))}
+              {label(t('chrome.adminOverview'))}
             </Link>
-            <Link to="/{-$locale}/admin/users" activeProps={{}} className={item(active === 'admin-users')} title={t('admin.users')}>
+            <Link to="/{-$locale}/admin/users" activeProps={{}} className={item(active === 'admin-users')} title={t('chrome.adminUsers')}>
               <Users size={18} className="shrink-0" />
-              {label(t('admin.users'))}
+              {label(t('chrome.adminUsers'))}
             </Link>
-            <Link to="/{-$locale}/admin/waitlist" activeProps={{}} className={item(active === 'admin-waitlist')} title={t('admin.waitlist')}>
+            <Link to="/{-$locale}/admin/waitlist" activeProps={{}} className={item(active === 'admin-waitlist')} title={t('chrome.adminWaitlist')}>
               <ClipboardList size={18} className="shrink-0" />
-              {label(t('admin.waitlist'))}
+              {label(t('chrome.adminWaitlist'))}
             </Link>
-            <Link to="/{-$locale}/admin/sponsors" activeProps={{}} className={item(active === 'admin-sponsors')} title={t('admin.sponsors')}>
+            <Link to="/{-$locale}/admin/sponsors" activeProps={{}} className={item(active === 'admin-sponsors')} title={t('chrome.adminSponsors')}>
               <Heart size={18} className="shrink-0" />
-              {label(t('admin.sponsors'))}
+              {label(t('chrome.adminSponsors'))}
             </Link>
-            <Link to="/{-$locale}/admin/feedback" activeProps={{}} className={item(active === 'admin-feedback')} title={t('admin.feedbackAdmin')}>
+            <Link to="/{-$locale}/admin/feedback" activeProps={{}} className={item(active === 'admin-feedback')} title={t('chrome.adminFeedback')}>
               <MessageSquare size={18} className="shrink-0" />
-              {label(t('admin.feedbackAdmin'))}
+              {label(t('chrome.adminFeedback'))}
             </Link>
             {creditsEnabled && (
-              <Link to="/{-$locale}/admin/credits" activeProps={{}} className={item(active === 'admin-credits')} title={t('credits.adminTitle')}>
+              <Link to="/{-$locale}/admin/credits" activeProps={{}} className={item(active === 'admin-credits')} title={t('chrome.adminCredits')}>
                 <Coins size={18} className="shrink-0" />
-                {label(t('credits.adminTitle'))}
+                {label(t('chrome.adminCredits'))}
               </Link>
             )}
             {rustEnabled && (
-              <Link to="/{-$locale}/admin/rust" activeProps={{}} className={item(active === 'admin-rust')} title={t('rust.navRust')}>
+              <Link to="/{-$locale}/admin/rust" activeProps={{}} className={item(active === 'admin-rust')} title={t('chrome.navRust')}>
                 <Server size={18} className="shrink-0" />
-                {label(t('rust.navRust'))}
+                {label(t('chrome.navRust'))}
               </Link>
             )}
           </>
@@ -175,8 +175,8 @@ export function AppShell({
           <button
             type="button"
             className="hidden h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg text-fg-2 hover:bg-bg-alt hover:text-foreground md:inline-flex"
-            aria-label={collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')}
-            title={collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')}
+            aria-label={collapsed ? t('chrome.expandSidebar') : t('chrome.collapseSidebar')}
+            title={collapsed ? t('chrome.expandSidebar') : t('chrome.collapseSidebar')}
             onClick={toggleCollapsed}
           >
             {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
@@ -194,7 +194,7 @@ export function AppShell({
             </Badge>
           ) : (
             <Badge variant={isPro ? 'pro' : 'free'} dot className="shrink-0">
-              {isPro ? t('billing.pro') : t('billing.free')}
+              {isPro ? t('common.pro') : t('common.free')}
             </Badge>
           )}
           <ThemeToggle theme={theme} />

@@ -45,7 +45,7 @@ export function UserMenu({ user, rail }: { user: ShellUser; rail: boolean }) {
         <PopoverTrigger
           className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-bg-alt ${rail ? 'justify-center px-0' : ''}`}
           title={primary}
-          aria-label={t('app.userMenuLabel')}
+          aria-label={t('chrome.userMenuLabel')}
         >
           <Avatar>
             <AvatarImage src={user.image ?? undefined} alt={primary} />
@@ -72,7 +72,7 @@ export function UserMenu({ user, rail }: { user: ShellUser; rail: boolean }) {
               onClick={() => setOpen(false)}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] font-medium text-fg-2 hover:bg-bg-alt hover:text-foreground"
             >
-              <Settings size={14} className="shrink-0" /> {t('app.account')}
+              <Settings size={14} className="shrink-0" /> {t('chrome.navAccount')}
             </Link>
             <button
               type="button"
@@ -80,7 +80,7 @@ export function UserMenu({ user, rail }: { user: ShellUser; rail: boolean }) {
               onClick={() => void handleLogout()}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium text-destructive hover:bg-bg-alt disabled:opacity-60"
             >
-              <LogOut size={14} className="shrink-0" /> {t('auth.logout')}
+              <LogOut size={14} className="shrink-0" /> {t('chrome.logout')}
             </button>
           </div>
         </PopoverContent>

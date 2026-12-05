@@ -2,25 +2,110 @@
 title: "国际化（i18n）与 SEO"
 ---
 
-## 路由
+## 文案放哪
 
-- 语言走路径前缀（TanStack `{-$locale}` 可选参数）：默认 `en` 无前缀（`/`、`/pricing`），`zh` 带前缀（`/zh`、`/zh/pricing`）。
-- locale 来自路由 param（非 cookie）；主题仍 cookie。
-- `/en/...` 会 307 规范化到无前缀路径；未知语言 → 404。
-- 本地化页面在 `src/routes/{-$locale}/`；`api/`、`sitemap.xml`、`robots.txt` 在根、不本地化。
-- 切换语言（LangSwitch）保留当前子路径。
+三层，按「谁读、多大、几种语言」分：
+
+| 层 | 位置 | 谁付运费 |
+| --- | --- | --- |
+| core | `src/features/i18n/core/{en,zh}.ts`（`common` / `chrome` / `seo`） | 每个页面（随入口加载，约 4 kB raw） |
+| 页面切片 | `src/features/<feature>/i18n/{en,zh}.ts`，没有归属 feature 的放 `src/features/i18n/slices/<id>/` | 只有声明了它的路由 |
+| 服务端 | `src/features/email/i18n/{en,zh}.ts` | 只有 worker（不进客户端） |
+
+**一个 namespace 只属于一个切片。** 外壳组件（导航、footer、app/admin 侧边栏、邮件失败的横幅）
+读到的词必须在 core 的 `chrome`/`common` 里；页面正文不得反向引用别的页面的 namespace。
+
+`head()` 也是：**SEO 文案只放 `core` 的 `seo`**，通过 `seoCopy(locale, page)` / `seoAuthTitle()`
+读取。`head()` 不是 React，读不到 Provider；放进 core 就不存在「head 执行时切片挂没挂」的
+顺序问题，也不需要 JSON island。
+
+## 新增一条文案
+
+1. 找到页面所属的切片（例如定价页 → `src/features/billing/i18n/`）。
+2. `en.ts` 加 key，`zh.ts` 补同一条——`zh` 以本切片的 `en` 为类型，漏了直接编译不过。
+3. 组件里 `const { t } = useTranslation()`，然后 `t('billing.xxx')`。
+   - `t()` 的参数是**字面量联合** `TranslationKey`：拼错 = 编译错误。
+   - 占位符写 `{name}`，两种语言的占位符必须一致（测试会查）。
+   - 品牌名写 `{app}`，不要写字面量（`translate()` 会按 `.env` 的 `APP_NAME` 全局替换）。
+4. 数组类文案（`string[]`，如赞助档位权益）**不能**用 `t()`，用 `useDict()` 读：
+   `dict.sponsor.tiers.backer.perks`。
+5. 占位符是**类型的一部分**：`t()` 的尾参由 key 的模板推出——``'Choose {name}'`` 要求
+   `{ name }`，少传、拼错、多传、给无占位符的文案传参，全部编译不过。`{app}` 例外：
+   它由 `translate()` 的全局参数解析，调用点只在要覆盖时才传（`{ app: 'Acme' }`）。
+   - key 来自映射表 / 数据库 / 错误码时（调用点没法补参数），把表声明成
+     `Record<…, NoParamKey>`（`src/features/i18n/keys.ts`）。写成 `TranslationKey` 会把参数
+     类型化整个绕开：`t` 可赋值给 `(key: TranslationKey) => string`，函数体里任何 key 都编译
+     通过，带 `{amount}` 的 key 于是直接渲染出占位符。
+   - 字典里的占位符只允许 `{word}`。`{ name }` 类型层认、运行时正则（`\{(\w+)\}`）不认，
+     会在界面上留下 `{ name }`——`i18n.node.test.ts` 会拦。
+
+## 新增一个页面
+
+1. 建路由文件；如果用到新的 namespace，按上表建 `en.ts` / `zh.ts`。
+2. 在路由上声明它要哪些切片：
+
+   ```ts
+   export const Route = createFileRoute('/{-$locale}/pricing')({
+     staticData: { copy: ['billing'] },
+     // ...
+   })
+   ```
+
+   子路由自动继承祖先的声明（`admin/route.tsx` 声明一次，所有 `/admin/*` 都有）。
+3. 如果引用了别的 feature 的组件（比如 app 页用了 credits 表格），把那个切片也加进来——
+   `i18n.routes.node.test.ts` 会沿 import 图算出缺哪个。它认得「key 存在表里再传给 `t()`」
+   和 `dict.<ns>.…` 读取（只认真实存在的 key，`import type` 边不算），所以把 key 表放在
+   **只被渲染它的界面 import** 的模块里——`credits/ledger-label.ts` 就是这么从
+   `credits.core.ts` 拆出来的，否则每个能碰到那个纯函数的页面都会被要求声明切片。
+4. 页面有 SEO 需求就在 core 的 `seo` 里加 `title`/`description`，用 `seoCopy()`。
 
 ## 新增一种语言
 
-1. 在 `src/features/i18n/locale.ts` 的 `locales` 加语言代码。
-2. 新建 `src/features/i18n/dictionaries/<code>.ts`（`Dict` 类型会在编译期强制补全所有键）。
-3. sitemap / robots / hreflang 自动覆盖；无需改业务代码。
+1. `src/features/i18n/locale.ts` 的 `locales` 加语言代码。
+2. 每个切片补 `<code>.ts`（`core/`、`slices/*`、各 feature 的 `i18n/`、`email/i18n/`，以及
+   `slices.ts` 注册表里的 loader）——类型系统会逐个报缺。
+3. `sitemap` / `robots` / hreflang 自动覆盖；业务代码不用改。
+
+## 门禁
+
+`pnpm test` 里跟 i18n 有关的五组（都在 `src/features/i18n/`）：
+
+| 文件 | 抓什么 |
+| --- | --- |
+| `i18n.node.test.ts` | key 对齐、占位符一致、占位符形状（只允许 `{word}`）、空值/key 形文本、整句漏翻、品牌字面量、namespace 归属、动态 key 值域 |
+| `i18n.usage.node.test.ts` | 代码里的 `t('…')` key 是否存在、模板 key 前缀是否有匹配、有没有死文案 |
+| `i18n.routes.node.test.ts` | 每个路由用到的 namespace（含 key 表与 `dict.<ns>` 读取）是否都在 `staticData.copy` 里声明 |
+| `i18n.hardcoded.node.test.ts` | 界面代码里有没有硬编码中文（注释/日志/语言名/文档除外） |
+| `locale.node.test.ts` | 插值、locale 协商、路径规范化 |
+
+另外两条：
+
+- `pnpm build && pnpm budget`（`scripts/check-i18n-budget.mjs`）：entry 不得包含页面切片字典，
+  每个切片 ≤ 12 kB，邮件文案不得进客户端。
+- `pnpm lint`：`no-restricted-imports` 禁止 `src/` 下的路由与组件直接 `import` 任何
+  `i18n/{en,zh}` 或 `dictionaries`——绕开切片会让整份字典回到 entry。非 React 路径
+  （`order-summary.ts` 这种按 locale 取值的纯函数）在 import 上一行写
+  `// eslint-disable-next-line no-restricted-imports` 并说明原因。动态 `import()` /
+  `require()` 由同一段配置里的 `no-restricted-syntax` 盖住（`no-restricted-imports` 的
+  patterns 不检查动态 import）。
+- `pnpm e2e`（`e2e/i18n.spec.ts`）：8 条路由 × 2 语言，断言 `<html lang>`、中文页面的
+  `<title>` 含中文、页面上没有 key 形文本，并且**浏览器控制台零 error**（缺 key 在 DEV 下
+  会 `console.error` + 抛错）。key 形文本的 namespace 列表从字典推导（写死一份会随新切片
+  静默失效），深度两段起——`marketing.heroTitle` 这种形状才是漏 key 时最常见的。
+
+## 开发期行为
+
+- 缺 key：`console.error` + **DEV 直接抛错**（生产只记日志，页面回退成 key 本身）。
+  改字典或删调用点，别把 key 留在页面上。
+- 新增 key 但没调用点 = 死文案，`i18n.usage.node.test.ts` 会失败（`email.*` 例外：
+  它按对象读取）。
 
 ## SEO
 
 - `sitemap.xml`：列各语言公开页 + hreflang（en/zh/x-default）。
 - `robots.txt`：Disallow `/*/app`、`/*/admin`、`/api`；含 Sitemap 链接。
 - 公开页 head 由 `localeHead` 产出 canonical + hreflang + OG；app 页 `noindex`。
+- 根 `__root` 的兜底 title/description 按 locale 取 `seo.site.*`。
 - origin 取自 `BETTER_AUTH_URL`。
 
 ## Lighthouse（手动验收）

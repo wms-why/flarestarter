@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { fmtDateTime } from '@/lib/format-date'
 import { getAdminCredits, getAdminLedger, adjustCredits, type AdminCreditAccountRow } from '@/features/credits/admin.serverfn'
 import { creditsFeatureEnabled } from '@/features/credits/credits.serverfn'
-import { ledgerKindLabel } from '@/features/credits/credits.core'
+import { ledgerKindLabel } from '@/features/credits/ledger-label'
 
 interface CreditsAdminSearch {
   q?: string
@@ -25,6 +25,7 @@ interface CreditsAdminSearch {
 }
 
 export const Route = createFileRoute('/{-$locale}/admin/credits')({
+  staticData: { copy: ['credits'] },
   validateSearch: (s: Record<string, unknown>): CreditsAdminSearch => {
     const out: CreditsAdminSearch = {}
     if (typeof s.q === 'string' && s.q) out.q = s.q
@@ -108,9 +109,9 @@ function AdminCreditsPage() {
   }
 
   return (
-    <AppShell user={{ name: session?.user?.name, email: session?.user?.email ?? '', role: session?.user?.role ?? 'admin', image: session?.user?.image ?? null }} isPro={false} active="admin-credits" crumb={t('admin.navAdmin')}>
+    <AppShell user={{ name: session?.user?.name, email: session?.user?.email ?? '', role: session?.user?.role ?? 'admin', image: session?.user?.image ?? null }} isPro={false} active="admin-credits" crumb={t('chrome.navAdmin')}>
       <div className="mb-5">
-        <h1 className="page-h">{t('credits.adminTitle')}</h1>
+        <h1 className="page-h">{t('chrome.adminCredits')}</h1>
         <p className="mt-1.5 text-[14.5px] text-fg-2">{t('credits.adminSub')}</p>
       </div>
 
@@ -172,7 +173,7 @@ function AdminCreditsPage() {
         </Table>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
           <span className="font-mono text-[13px] text-fg-3">
-            {t('admin.pageOf', { page: String(currentPage), total: String(totalPages) })}
+            {t('common.pageOf', { page: String(currentPage), total: String(totalPages) })}
           </span>
           <div className="flex gap-1.5">
             <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setSearch({ page: 0 })}><ChevronsLeft size={15} /></Button>

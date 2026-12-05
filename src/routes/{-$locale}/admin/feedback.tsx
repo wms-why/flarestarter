@@ -16,6 +16,7 @@ import { FEEDBACK_STATUSES, type FeedbackStatus } from '@/features/feedback/feed
 interface FeedbackSearch { page?: number; pageSize?: number }
 
 export const Route = createFileRoute('/{-$locale}/admin/feedback')({
+  staticData: { copy: ['feedback'] },
   validateSearch: (s: Record<string, unknown>): FeedbackSearch => {
     const out: FeedbackSearch = {}
     if (typeof s.page === 'number') out.page = s.page
@@ -51,7 +52,7 @@ function Row({ r, onSaved }: { r: AdminFeedbackRow; onSaved: () => void }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{r.title}</span>
-            <Badge variant={STATUS_VARIANT[r.status as FeedbackStatus] ?? 'free'}>{t(`feedback.status.${r.status}`)}</Badge>
+            <Badge variant={STATUS_VARIANT[r.status as FeedbackStatus] ?? 'free'}>{t(`feedback.status.${r.status as FeedbackStatus}`)}</Badge>
             {r.isPro && <Badge variant="pro">Pro</Badge>}
           </div>
           {r.body && <p className="mb-0 mt-1.5 max-w-[60ch] text-sm text-fg-2 line-clamp-3">{r.body}</p>}
@@ -96,10 +97,10 @@ function FeedbackAdmin() {
     <AppShell
       user={{ name: session?.user?.name, email: session?.user?.email ?? '', role: session?.user?.role ?? 'admin', image: session?.user?.image ?? null }}
       active="admin-feedback"
-      crumb={t('admin.navAdmin')}
+      crumb={t('chrome.navAdmin')}
     >
       <div className="mb-5">
-        <h1 className="page-h">{t('admin.feedbackAdmin')} ({total})</h1>
+        <h1 className="page-h">{t('chrome.adminFeedback')} ({total})</h1>
         <p className="mt-1.5 text-[14.5px] text-fg-2">{t('admin.feedbackSub')}</p>
       </div>
       {rows.length === 0 && <p className="text-sm text-fg-3">{t('feedback.empty')}</p>}
@@ -107,7 +108,7 @@ function FeedbackAdmin() {
         {rows.map((r) => <Row key={r.id} r={r} onSaved={() => void router.invalidate()} />)}
       </div>
       <div className="mt-4 flex max-w-3xl items-center justify-end gap-2">
-        <span className="text-sm text-fg-3">{t('admin.pageOf', { page: page + 1, total: totalPages })}</span>
+        <span className="text-sm text-fg-3">{t('common.pageOf', { page: page + 1, total: totalPages })}</span>
         <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setSearch({ page: page - 1, pageSize })}><ChevronLeft size={15} /></Button>
         <Button variant="outline" size="sm" disabled={page + 1 >= totalPages} onClick={() => setSearch({ page: page + 1, pageSize })}><ChevronRight size={15} /></Button>
       </div>

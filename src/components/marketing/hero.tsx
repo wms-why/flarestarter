@@ -55,11 +55,11 @@ export function Hero({ loggedIn }: { loggedIn: boolean }) {
         <div className="mt-1 flex flex-wrap gap-2.5">
           {loggedIn ? (
             <Link to="/{-$locale}/app" className={buttonVariants({ size: 'lg' })}>
-              {t('marketing.heroCtaPrimary')} <ArrowRight size={18} />
+              {t('chrome.getStarted')} <ArrowRight size={18} />
             </Link>
           ) : (
             <Link to="/{-$locale}/register" className={buttonVariants({ size: 'lg' })}>
-              {t('marketing.heroCtaPrimary')} <ArrowRight size={18} />
+              {t('chrome.getStarted')} <ArrowRight size={18} />
             </Link>
           )}
           {GITHUB_URL && (

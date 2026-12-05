@@ -37,30 +37,6 @@ export const CREDIT_LEDGER_KINDS = [
 
 export type CreditLedgerKindName = (typeof CREDIT_LEDGER_KINDS)[number]
 
-/** i18n key prefix for a ledger kind — `credits.kindConsume` etc. */
-const LEDGER_KIND_I18N: Record<CreditLedgerKindName, string> = {
-  'grant.monthly': 'credits.kindMonthly',
-  'grant.upgrade': 'credits.kindUpgrade',
-  purchase: 'credits.kindPurchase',
-  consume: 'credits.kindConsume',
-  refund: 'credits.kindRefund',
-  adjust: 'credits.kindAdjust',
-}
-
-/**
- * Translate a ledger kind for display.
- *
- * `t` is passed in rather than imported so this stays pure and node-testable
- * (the table component and the admin console share this one mapping). An
- * unrecognised kind — a row written by a newer deploy, or a hand-written test
- * fixture — falls back to `credits.kindOther` instead of leaking the raw DB
- * string into the UI.
- */
-export function ledgerKindLabel(kind: string, t: (key: string) => string): string {
-  const key = LEDGER_KIND_I18N[kind as CreditLedgerKindName]
-  return t(key ?? 'credits.kindOther')
-}
-
 /**
  * UTC calendar month as `YYYY-MM`.
  *

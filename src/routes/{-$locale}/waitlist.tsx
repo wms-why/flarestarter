@@ -1,3 +1,4 @@
+import { seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { localeHead } from '@/features/seo/seo'
 import { getOrigin } from '@/features/seo/seo.fns'
@@ -8,11 +9,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { useTranslation } from '@/features/i18n/provider'
 import { WaitlistForm } from '@/features/waitlist/components/waitlist-form'
 import type { Locale } from '@/features/i18n/locale'
-import { APP_NAME } from '@/lib/brand'
 
 const rootRoute = getRouteApi('__root__')
 
 export const Route = createFileRoute('/{-$locale}/waitlist')({
+  staticData: { copy: ['misc', 'auth'] },
   loader: async () => {
     const [origin, user, turnstileSiteKey] = await Promise.all([
       getOrigin(),
@@ -24,13 +25,12 @@ export const Route = createFileRoute('/{-$locale}/waitlist')({
   head: ({ loaderData, params }) => {
     const origin = loaderData?.origin ?? ''
     const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
-    const dict = locale === 'zh' ? '加入候补名单' : 'Join the waitlist'
+    const seo = seoCopy(locale, 'waitlist')
     const { meta, links } = localeHead({
       origin,
       locale,
       path: '/waitlist',
-      title: `${dict} — ${APP_NAME}`,
-      description: locale === 'zh' ? '我们一上线就第一时间通知你。' : "We'll let you know the moment we launch.",
+      ...seo,
     })
     return { meta, links }
   },

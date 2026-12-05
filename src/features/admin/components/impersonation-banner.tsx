@@ -16,13 +16,13 @@ export function ImpersonationBanner() {
   return (
     <div className="impersonation-bar sticky top-0 z-50">
       <Eye size={18} />
-      <span className="flex-1">{t('admin.impersonating', { email: data?.user?.email ?? '' })}</span>
+      <span className="flex-1">{t('chrome.impersonating', { email: data?.user?.email ?? '' })}</span>
       <button
         type="button"
         onClick={exit}
         className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-white/40 bg-white/20 px-3 text-sm font-semibold text-white transition-colors hover:bg-white/30"
       >
-        <LogOut size={15} /> {t('admin.exitImpersonation')}
+        <LogOut size={15} /> {t('chrome.exitImpersonation')}
       </button>
     </div>
   )

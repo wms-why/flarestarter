@@ -1,4 +1,4 @@
-import { useTranslation } from '@/features/i18n/provider'
+import { useTranslation, type TFn } from '@/features/i18n/provider'
 import type { PublicSponsor } from '../sponsor.server'
 import { sponsorConfig } from '../sponsor.config'
 
@@ -55,7 +55,7 @@ function WallHead({ label, note }: { label: string; note?: string }) {
   )
 }
 
-function WallRow({ label, note, sponsors, size, t }: { label: string; note: string; sponsors: PublicSponsor[]; size: number; t: (k: string) => string }) {
+function WallRow({ label, note, sponsors, size, t }: { label: string; note: string; sponsors: PublicSponsor[]; size: number; t: TFn }) {
   if (sponsors.length === 0) return null
   return (
     <div>

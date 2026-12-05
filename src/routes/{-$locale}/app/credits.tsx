@@ -22,6 +22,7 @@ interface CreditsSearch {
 }
 
 export const Route = createFileRoute('/{-$locale}/app/credits')({
+  staticData: { copy: ['credits'] },
   validateSearch: (s: Record<string, unknown>): CreditsSearch => ({
     page: typeof s.page === 'number' ? s.page : undefined,
     pageSize: typeof s.pageSize === 'number' ? s.pageSize : undefined,
@@ -144,7 +145,7 @@ function CreditsPage() {
         </Card>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <span className="font-mono text-[13px] text-fg-3">
-            {t('admin.pageOf', { page: String(currentPage), total: String(totalPages) })}
+            {t('common.pageOf', { page: String(currentPage), total: String(totalPages) })}
           </span>
           <div className="flex gap-1.5">
             <Button variant="outline" size="sm" disabled={pageNum === 0} onClick={() => setSearch({ page: 0 })}><ChevronsLeft size={15} /></Button>

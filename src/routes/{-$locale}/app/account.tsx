@@ -17,6 +17,7 @@ import { creditsFeatureEnabled, getCredits } from '@/features/credits/credits.se
 import { CreditLedgerTable } from '@/features/credits/components/credit-ledger-table'
 
 export const Route = createFileRoute('/{-$locale}/app/account')({
+  staticData: { copy: ['account', 'auth', 'billing', 'credits'] },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   loader: async ({ params }) => {
     const [user, ent] = await Promise.all([
@@ -186,16 +187,16 @@ function AccountPage() {
         </Section>
 
         {user.role === 'admin' && (
-          <Section title={t('admin.title')}>
+          <Section title={t('app.dangerZone')}>
             <Link to="/{-$locale}/admin" className={buttonVariants({ variant: 'outline' })}>
-              {t('admin.title')}
+              {t('app.dangerZone')}
             </Link>
           </Section>
         )}
 
-        <Section title={t('auth.logout')}>
+        <Section title={t('chrome.logout')}>
           <Button variant="outline" onClick={handleLogout}>
-            <LogOut size={16} /> {t('auth.logout')}
+            <LogOut size={16} /> {t('chrome.logout')}
           </Button>
         </Section>
 

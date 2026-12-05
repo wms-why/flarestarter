@@ -19,6 +19,8 @@
     "deploy:prod": "CLOUDFLARE_ENV=production pnpm build && wrangler deploy",
     "cf-typegen": "wrangler types",
     "lint": "eslint .",
+    "budget": "node scripts/check-i18n-budget.mjs",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply $(node scripts/db-name.mjs) --local",
     "db:migrate:staging": "wrangler d1 migrations apply $(node scripts/db-name.mjs --env staging) --env staging --remote",

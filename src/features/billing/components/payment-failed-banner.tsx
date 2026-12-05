@@ -28,14 +28,14 @@ export function PaymentFailedBanner({ show }: { show: boolean }) {
       }}
     >
       <AlertTriangle size={18} className="shrink-0" style={{ color: 'var(--destructive)' }} />
-      <span className="flex-1">{t('billing.paymentFailedBanner')}</span>
+      <span className="flex-1">{t('chrome.paymentFailedBanner')}</span>
       <button
         type="button"
         onClick={update}
         className="shrink-0 rounded-md px-3 py-1.5 text-sm font-semibold text-white"
         style={{ background: 'var(--destructive)' }}
       >
-        {t('billing.updatePaymentMethod')}
+        {t('chrome.updatePaymentMethod')}
       </button>
     </div>
   )

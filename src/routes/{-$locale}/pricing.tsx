@@ -1,3 +1,4 @@
+import { seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { localeHead } from '@/features/seo/seo'
 import { getOrigin } from '@/features/seo/seo.fns'
@@ -7,11 +8,11 @@ import { PricingPage } from '@/features/billing/components/pricing-page'
 import { SiteNav } from '@/components/marketing/site-nav'
 import { Footer } from '@/components/marketing/footer'
 import type { Locale } from '@/features/i18n/locale'
-import { APP_NAME } from '@/lib/brand'
 
 const rootRoute = getRouteApi('__root__')
 
 export const Route = createFileRoute('/{-$locale}/pricing')({
+  staticData: { copy: ['billing'] },
   loader: async () => {
     // Which vendors are switched on — rendered as the trust strip. The checkout
     // page separately intersects this with configured secrets and the product ids
@@ -28,15 +29,12 @@ export const Route = createFileRoute('/{-$locale}/pricing')({
   head: ({ loaderData, params }) => {
     const origin = loaderData?.origin ?? ''
     const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
+    const seo = seoCopy(locale, 'pricing')
     const { meta, links } = localeHead({
       origin,
       locale,
       path: '/pricing',
-      title: locale === 'zh' ? `定价 — ${APP_NAME}` : `Pricing — ${APP_NAME}`,
-      description:
-        locale === 'zh'
-          ? '免费开源核心，加上按月或按年的 Pro 与企业版。支持 Stripe、Waffo、Creem 与 PayPal。'
-          : 'The open-source core for free, plus Pro and Enterprise by month or year. Stripe, Waffo, Creem and PayPal supported.',
+      ...seo,
     })
     return { meta, links }
   },

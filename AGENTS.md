@@ -18,7 +18,7 @@ FlareStarter — a Cloudflare-native SaaS starter on **TanStack Start + Cloudfla
 
 - **Env:** read from `@/lib/env` (re-exports `cloudflare:workers`). Never use `process.env`. In server-only modules read env **lazily** inside the function (`const { env } = await import('@/lib/env')`) so pure cores stay node-testable. Build-time values (e.g. `GA_MEASUREMENT_ID`) are a different thing: they are inlined by Vite via `define` in `vite.config.ts` and read from `.env` / CI env — never from the worker env.
 - **Brand is configuration, never a literal.** `src/lib/brand.ts` is the single source (`APP_NAME`, `APP_URL`, `APP_GITHUB_URL`, `APP_LEGAL_NAME`), inlined at build time by `vite.config.ts` the same way `GA_MEASUREMENT_ID` is. Read it from there — never write `'FlareStarter'` in a component, meta tag or server module. Copy strings with a brand in them use the `{app}` placeholder, which `translate()` resolves from `APP_NAME` globally (see `src/features/i18n/locale.ts`); so the dictionary values stay `'{app}'` and only `.env` changes when the product is renamed. Anything reading `APP_GITHUB_URL` **must** guard on emptiness — it is `''` when the operator hides the repo link, and an unguarded consumer renders a dead `href=""`.
-- **i18n:** `src/features/i18n/dictionaries/en.ts` + `zh.ts` must be structurally identical (`zh` is typed `Dict = typeof en`). Add every key to both.
+- **i18n:** 文案跟着读它的页面走——`src/features/<feature>/i18n/{en,zh}.ts`（没有归属 feature 的放 `src/features/i18n/slices/<id>/`），外壳词与**全部 `head()` SEO 文案**在 `src/features/i18n/core/`。路由用 `staticData: { copy: [...] }` 声明自己要哪些切片（子路由继承祖先）；`t()` 只接受真实 key，**占位符由 key 推出参数类型**（`{name}` 少传/拼错编译不过），品牌写 `{app}`（自动注入，可覆盖），数组类文案用 `useDict()`，直接 `import` 字典文件会被 ESLint 拦；`en.ts` 加 key 会强制 `zh.ts` 补齐。门禁：`pnpm test` 的 `i18n.*.node.test.ts`、`pnpm build && pnpm budget`、`pnpm e2e`。细节见 `src/content/docs/features/i18n.mdx`。
 - **DB:** Drizzle + D1 migrations — `pnpm db:generate` then `pnpm db:migrate:local`; register new tables in `src/db/schema.ts`.
 - **No mock, graceful degradation:** optional integrations (email, Stripe, Turnstile, Sentry) switch off when their env keys are absent — keep that behavior. (Cloudflare Web Analytics needs no key: Cloudflare injects the beacon at the edge.) Google Analytics 4 is the one build-time switch: `GA_MEASUREMENT_ID` is inlined by Vite, and when it is blank `vite.config.ts` aliases the GA loader to a no-op stub so no GA code reaches the bundle.
 - **Email provider:** Flowmails only (`EMAIL_FLOWMAILS_APIKEY`); `src/features/email/provider.ts` owns the key lookup and `EMAIL_FROM` parsing — extend it there rather than branching at call sites.
@@ -68,6 +68,7 @@ pnpm dev               # vite dev on :3000
 pnpm typecheck         # fumadocs-mdx && tsc --noEmit
 pnpm test                  # vitest run
 pnpm build             # vite build
+pnpm budget            # i18n 体积门禁（需先 build）
 pnpm db:migrate:local  # apply D1 migrations locally
 pnpm deploy:prod       # CLOUDFLARE_ENV=production build + wrangler deploy (staging: deploy:staging)
 

@@ -1,3 +1,4 @@
+import { seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { localeHead } from '@/features/seo/seo'
@@ -9,11 +10,11 @@ import { SponsorsWall } from '@/features/sponsor/components/sponsors-wall'
 import { getSponsorConfig, getSponsorManageLink } from '@/features/sponsor/actions'
 import { useTranslation } from '@/features/i18n/provider'
 import type { Locale } from '@/features/i18n/locale'
-import { APP_NAME } from '@/lib/brand'
 
 const rootRoute = getRouteApi('__root__')
 
 export const Route = createFileRoute('/{-$locale}/sponsor')({
+  staticData: { copy: ['sponsor'] },
   validateSearch: (s: Record<string, unknown>): { status?: 'success'; session_id?: string } => ({
     status: s.status === 'success' ? 'success' : undefined,
     session_id: typeof s.session_id === 'string' ? s.session_id : undefined,
@@ -26,15 +27,12 @@ export const Route = createFileRoute('/{-$locale}/sponsor')({
   head: ({ loaderData, params }) => {
     const origin = loaderData?.origin ?? ''
     const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
+    const seo = seoCopy(locale, 'sponsor')
     const { meta, links } = localeHead({
       origin,
       locale,
       path: '/sponsor',
-      title: locale === 'zh' ? `赞助 — ${APP_NAME}` : `Sponsor — ${APP_NAME}`,
-      description:
-        locale === 'zh'
-          ? '赞助这个开源项目，一次性或按月均可。'
-          : 'Sponsor this open-source project. One-time or monthly.',
+      ...seo,
     })
     return { meta, links }
   },

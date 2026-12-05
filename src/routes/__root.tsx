@@ -1,22 +1,29 @@
 import { createRootRoute, HeadContent, Outlet, Scripts, useParams, useRouterState } from '@tanstack/react-router'
 import { isLocale, defaultLocale } from '@/features/i18n/locale'
+import { seoCopy } from '@/features/i18n/core/pages'
 import { getPreferences } from '@/server/preferences'
 import { getOptionalUser } from '@/features/auth/middleware'
 import { Toaster } from '@/components/ui/sonner'
 import { useResolvedTheme } from '@/features/theme/use-resolved-theme'
 import { GoogleAnalytics } from '@/features/analytics/google-analytics'
-import { APP_NAME } from '@/lib/brand'
 import appCss from '@/styles/app.css?url'
 
 export const Route = createRootRoute({
-  head: () => ({
+  head: ({ matches }) => {
+    // 根 head 是**兜底**：页面自己的 head 会覆盖 title/description。按 locale 取，
+    // 这样 /docs 这类没有自己 head 的路由也不会向中文读者抛英文标题。
+    const locale = matches
+      .map((m) => (m.params as { locale?: string } | undefined)?.locale)
+      .find((v) => isLocale(v))
+    const { title, description } = seoCopy(locale, 'site')
+    return {
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: `${APP_NAME} — Cloudflare-native SaaS starter` },
-      { name: 'description', content: 'The open-source, Cloudflare-native SaaS starter. Clone it and ship on Workers.' },
-      { property: 'og:title', content: APP_NAME },
-      { property: 'og:description', content: 'The open-source, Cloudflare-native SaaS starter. Clone it and ship on Workers.' },
+      { title },
+      { name: 'description', content: description },
+      { property: 'og:title', content: title },
+      { property: 'og:description', content: description },
       { property: 'og:type', content: 'website' },
     ],
     links: [
@@ -28,7 +35,8 @@ export const Route = createRootRoute({
       // value that a static file cannot read.
       { rel: 'manifest', href: '/manifest.webmanifest' },
     ],
-  }),
+    }
+  },
   loader: async () => {
     // Never throw here: if the root loader errors, the error page replaces
     // RootComponent — i.e. the <html>/<head> shell and stylesheet — and every

@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { useTranslation } from '@/features/i18n/provider'
+import { useDict, useTranslation } from '@/features/i18n/provider'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { dictionaries } from '@/features/i18n/locale'
 import { sponsorConfig } from '../sponsor.config'
 import { formatMinor, wechatChargeMinor } from '../currency'
 import { startSponsorship } from '../actions'
@@ -12,7 +11,7 @@ type Period = 'monthly' | 'once'
 /** `wechatEnabled` comes from `getSponsorConfig()`. The button additionally requires
  *  period === 'once': Stripe's wechat_pay does not support subscriptions. */
 export function SponsorPanel({ wechatEnabled = false }: { wechatEnabled?: boolean }) {
-  const { t, locale } = useTranslation()
+  const { t } = useTranslation()
 
   // Default to first enabled mode
   const defaultPeriod: Period =
@@ -34,7 +33,7 @@ export function SponsorPanel({ wechatEnabled = false }: { wechatEnabled?: boolea
     amountCents <= sponsorConfig.maxCents
 
   // Access raw dict for perks (string arrays — t() only returns strings)
-  const dict = dictionaries[locale]
+  const dict = useDict()
 
   const showWechat = wechatEnabled && period === 'once'
   const wechatCharge = formatMinor(wechatChargeMinor(amountCents), sponsorConfig.wechat.currency)

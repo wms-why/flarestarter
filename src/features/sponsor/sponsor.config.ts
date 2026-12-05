@@ -1,8 +1,18 @@
 import type { WechatCurrency } from './currency'
 
+/** tier 名称的 key 后缀（`sponsor.tiers.<nameKey>.name`）。加 tier 时同步扩这个联合，
+ *  否则 `t()` 的模板字面量 key 通不过类型检查——这正是我们要的提醒。 */
+export type SponsorTierNameKey =
+  | 'supporter'
+  | 'backer'
+  | 'sponsor'
+  | 'coffee'
+  | 'believer'
+  | 'patron'
+
 export interface SponsorTier {
   amountCents: number
-  nameKey: string
+  nameKey: SponsorTierNameKey
   popular?: boolean
 }
 

@@ -1,14 +1,15 @@
-import { test, expect } from 'vitest'
+import { test, expect, vi } from 'vitest'
 import {
   interpolate,
+  lookup,
   translate,
   negotiateLocale,
   locales,
   defaultLocale,
-  dictionaries,
   stripDefaultLocalePrefix,
 } from '@/features/i18n/locale'
 import { en } from '@/features/i18n/dictionaries/en'
+import { dictionaries } from '@/features/i18n/dictionaries'
 import { APP_NAME } from '@/lib/brand'
 
 test('stripDefaultLocalePrefix：去掉 /en 前缀且保留 query 和 hash', () => {
@@ -21,10 +22,10 @@ test('stripDefaultLocalePrefix：去掉 /en 前缀且保留 query 和 hash', () 
 })
 
 test('translate 解析嵌套 key', () => {
-  expect(translate(en, 'home.title')).toBe('Ship your SaaS on the edge')
+  expect(translate(en, 'marketing.feature1Title')).toBe('Runs on Workers')
 })
 test('translate 插值 {name}', () => {
-  expect(translate(en, 'home.greeting', { name: 'Yang' })).toBe('Hello, Yang!')
+  expect(translate(en, 'billing.ctaChoosePlan', { name: 'Pro' })).toBe('Choose Pro')
 })
 // interpolate() 是给「不走 i18n 字典、但同样要嵌品牌名」的文案用的（套餐的
 // LocalizedText 走的就是它）。它和 translate() 必须共享同一套 `{app}` 语义。
@@ -33,8 +34,17 @@ test('interpolate 独立解析 {app}，未知占位符原样保留', () => {
   expect(interpolate('hello {who}')).toBe('hello {who}')
   expect(interpolate('{app} and {app}')).toBe(`${APP_NAME} and ${APP_NAME}`)
 })
-test('translate 缺失 key 回退为 key 本身', () => {
-  expect(translate(en, 'home.nope')).toBe('home.nope')
+// 缺 key 不再静默回退：lookup 是「查得到吗」的原语，translate 在 DEV 直接抛错。
+test('lookup：存在的 key 返回值，缺失返回 undefined', () => {
+  expect(lookup(en, 'marketing.feature1Title')).toBe('Runs on Workers')
+  expect(lookup(en, 'marketing.nope')).toBeUndefined()
+})
+test('translate 缺失 key 在 DEV 抛错（并先打 console.error）', () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  // 故意造一个不存在的 key：类型层面用 `as` 绕开（真实代码里编译期就过不去）。
+  expect(() => translate(en, 'marketing.nope' as unknown as 'common.appName')).toThrow(/missing translation key/)
+  expect(spy).toHaveBeenCalledWith(expect.stringContaining('marketing.nope'))
+  spy.mockRestore()
 })
 // 品牌名走全局插值：几十条文案里的 `{app}` 由 translate() 统一解析，调用点不必
 // 记得传参。这两个用例分别锁住「不传参也要替换」和「显式传参仍可覆盖」。
@@ -46,8 +56,29 @@ test('translate 不传 params 时 {app} 也会被替换（无提前返回）', (
 })
 test('translate 调用点显式传的 app 覆盖全局默认值', () => {
   expect(translate(en, 'common.appName', { app: 'Acme' })).toBe('Acme')
-  expect(translate(en, 'home.greeting', { name: 'Yang', app: 'Acme' })).toBe('Hello, Yang!')
+  expect(translate(en, 'billing.ctaChoosePlan', { name: 'Pro', app: 'Acme' })).toBe('Choose Pro')
 })
+// 回归：`{...params}` 会把全局 `app` 覆盖成 undefined，而 `name in merged` 仍为真——
+// 早先的实现因此把品牌名渲染成字面量 "undefined"。调用点的 app 常常来自可能为空的配置。
+test('显式传 app: undefined 时回退全局品牌名（不渲染 "undefined"）', () => {
+  expect(translate(en, 'common.appName', { app: undefined })).toBe(APP_NAME)
+  expect(interpolate('{app} rocks', { app: undefined })).toBe(`${APP_NAME} rocks`)
+  // 非全局参数显式传 undefined：保留占位符，而不是渲染 "undefined"
+  expect(interpolate('hello {who}', { who: undefined })).toBe('hello {who}')
+})
+// 占位符参数是**类型**的一部分：少传、拼错、多传都由 `pnpm typecheck` 挡住。
+// 下面几行在 vitest 里照常执行（断言运行时行为），真正的约束是 `@ts-expect-error`：
+// 一旦类型放宽，这几条指令就会变成「未使用」而被 tsc 报错。
+test('占位符参数在类型层强制（由 typecheck 拦截）', () => {
+  expect(translate(en, 'billing.ctaChoosePlan', { name: 'Pro' })).toBe('Choose Pro')
+  // @ts-expect-error 少传 {name}
+  expect(translate(en, 'billing.ctaChoosePlan')).toBe('Choose {name}')
+  // @ts-expect-error 占位符名拼错
+  expect(translate(en, 'billing.ctaChoosePlan', { nam: 'Pro' })).toBe('Choose {name}')
+  // @ts-expect-error 没有占位符的文案不接受参数
+  expect(translate(en, 'common.free', { name: 'Pro' })).toBe('Free')
+})
+
 // 防回归：品牌参数化之后，字典里**任何**一条文案都不该把 `{app}` 原样漏到界面上
 // （漏掉一条就会渲染出字面的 `{app}`，而且只有切到那个页面才看得见）。
 test('全部字典文案都能解析掉 {app} 与 {name}', () => {
@@ -60,7 +91,7 @@ test('全部字典文案都能解析掉 {app} 与 {name}', () => {
   }
   for (const locale of locales) {
     for (const [key, raw] of walk(dictionaries[locale], '', [])) {
-      const resolved = translate(dictionaries[locale], key)
+      const resolved = interpolate(raw)
       expect(resolved, `${locale}:${key}`).not.toContain('{app}')
       // `{name}` 是调用方参数，不在全局表里，原样保留是正确行为——只断言它没被吃掉。
       if (raw.includes('{name}')) expect(resolved, `${locale}:${key}`).toContain('{name}')

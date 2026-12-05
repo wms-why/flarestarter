@@ -194,53 +194,8 @@ function TierCard({
   )
 }
 
-/** FAQ copy. Arrays cannot live in the i18n dictionary (it is string-valued). */
-const FAQ: Record<Locale, Array<{ q: string; a: string }>> = {
-  en: [
-    {
-      q: 'What does the free tier actually include?',
-      a: 'Everything: auth, D1, KV, R2 storage, the admin console, dark mode and both languages. It is the same repository you are reading — a complete, deployable app, not a sample.',
-    },
-    {
-      q: 'Do I need a card to start?',
-      a: 'No. Clone the free tier and deploy it in one command. Nothing is metered and nothing expires.',
-    },
-    {
-      q: 'Can I switch between monthly and yearly?',
-      a: 'Yes. Cancel and re-subscribe at any time from your account page; the yearly tier is simply the discounted rate for the same access.',
-    },
-    {
-      q: 'Which payment methods can I use?',
-      a: 'Card payments through Stripe, plus Waffo Pancake, Creem and PayPal. The exact list depends on which providers the operator has switched on, and is shown on the checkout page.',
-    },
-    {
-      q: 'Can I cancel at any time?',
-      a: 'Yes. Cancelling from your account page stops future charges. Depending on the provider, access either ends at the close of the period you already paid for or immediately — the account page tells you which before you confirm.',
-    },
-  ],
-  zh: [
-    {
-      q: '免费档具体包含什么？',
-      a: '全部：认证、D1、KV、R2 存储、后台管理、暗色模式与中英双语。就是你正在看的这个仓库本身——一个可直接部署的完整应用，不是示例代码。',
-    },
-    {
-      q: '开始需要绑定信用卡吗？',
-      a: '不需要。克隆免费档，一条命令部署。不计量、不过期。',
-    },
-    {
-      q: '月付和年付可以切换吗？',
-      a: '可以。随时在账户页取消后重新订阅；年付就是同样权益的折扣价。',
-    },
-    {
-      q: '支持哪些支付方式？',
-      a: 'Stripe 银行卡支付，以及 Waffo Pancake、Creem 和 PayPal。具体可用列表取决于运营方启用了哪些支付服务商，会在结账页显示。',
-    },
-    {
-      q: '可以随时取消吗？',
-      a: '可以。在账户页取消即停止后续扣款。根据服务商不同，权限会在已付费周期结束后失效或立即失效——确认前账户页会明确告知。',
-    },
-  ],
-}
+/** FAQ 的 key 顺序；文案在 billing/i18n 里，渲染与 JSON-LD 共用同一份。 */
+const FAQ_IDS = ['free', 'card', 'switch', 'methods', 'cancel'] as const
 
 export function PricingPage({
   enabledProviders,
@@ -252,10 +207,11 @@ export function PricingPage({
   const { t, locale } = useTranslation()
   const [interval, setInterval] = useState<Interval>('monthly')
   const freeTier = tierById('free')!
+  const faq = FAQ_IDS.map((id) => ({ q: t(`billing.faq.${id}.q`), a: t(`billing.faq.${id}.a`) }))
 
   return (
     <div className="font-sans">
-      <PricingJsonLd origin={origin} />
+      <PricingJsonLd origin={origin} faq={faq} />
 
       {/* hero */}
       <section className="grid-bg px-5 pb-10 pt-14 text-center md:px-7">
@@ -311,7 +267,7 @@ export function PricingPage({
           </h2>
         </div>
         <div className="mx-auto mt-8 grid max-w-3xl gap-2">
-          {FAQ[locale].map((item) => (
+          {faq.map((item) => (
             <details key={item.q} className="term p-0">
               <summary className="cursor-pointer list-none px-[22px] py-4 text-[15px] font-semibold">
                 {item.q}
@@ -341,7 +297,7 @@ export function PricingPage({
 
 /** Product / Offer / FAQPage structured data, derived from the same config the
  *  cards render so the two can never disagree. */
-function PricingJsonLd({ origin }: { origin: string }) {
+function PricingJsonLd({ origin, faq }: { origin: string; faq: Array<{ q: string; a: string }> }) {
   const offers = planTiers.map((tier) => ({
     '@type': 'Offer',
     name: tier.name.en,
@@ -358,10 +314,10 @@ function PricingJsonLd({ origin }: { origin: string }) {
     brand: { '@type': 'Brand', name: APP_NAME },
     offers,
   }
-  const faq = {
+  const faqLd = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: FAQ.en.map((i) => ({
+    mainEntity: faq.map((i) => ({
       '@type': 'Question',
       name: i.q,
       acceptedAnswer: { '@type': 'Answer', text: i.a },
@@ -370,7 +326,7 @@ function PricingJsonLd({ origin }: { origin: string }) {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(product) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faq) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
     </>
   )
 }

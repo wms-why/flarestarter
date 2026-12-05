@@ -11,7 +11,8 @@ import { AuthCard, Field } from '@/features/auth/components/auth-card'
 import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/{-$locale}/(auth)/forgot-password')({
-  head: ({ params }) => authPageHead(params, 'forgotTitle'),
+  staticData: { copy: ['auth'] },
+  head: ({ params }) => authPageHead(params, 'forgot'),
   loader: () => getTurnstileSiteKey(),
   component: Forgot,
 })

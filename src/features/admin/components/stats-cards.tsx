@@ -12,7 +12,7 @@ export function StatsCards({ stats }: { stats: AdminStats }) {
   const cards = [
     { Icon: Users, label: t('admin.totalUsers'), value: stats.totalUsers },
     { Icon: Activity, label: t('admin.activeUsers'), value: stats.activeUsers },
-    { Icon: CreditCard, label: t('admin.pro'), value: subs.pro },
+    { Icon: CreditCard, label: t('common.pro'), value: subs.pro },
     { Icon: BadgeCheck, label: t('admin.activeSubs'), value: subs.active },
   ]
 
@@ -63,7 +63,7 @@ export function StatsCards({ stats }: { stats: AdminStats }) {
                 className="h-24 w-24 shrink-0 rounded-full"
                 style={{ background: `conic-gradient(var(--primary) 0 ${proPct}%, var(--soft) ${proPct}% 100%)` }}
                 role="img"
-                aria-label={`${t('admin.pro')} ${proPct}%`}
+                aria-label={`${t('common.pro')} ${proPct}%`}
               />
             ) : (
               <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full border border-dashed border-border font-mono text-sm text-fg-3">
@@ -73,11 +73,11 @@ export function StatsCards({ stats }: { stats: AdminStats }) {
             <div className="grid gap-2.5 text-[13.5px]">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--primary)' }} />
-                {t('admin.pro')} · {subs.pro}
+                {t('common.pro')} · {subs.pro}
               </div>
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--soft)' }} />
-                {t('admin.free')} · {subs.free}
+                {t('common.free')} · {subs.free}
               </div>
             </div>
           </div>

@@ -80,9 +80,9 @@ function UsersPage() {
   }
 
   return (
-    <AppShell user={{ name: session?.user?.name, email: session?.user?.email ?? '', role: session?.user?.role ?? 'admin', image: session?.user?.image ?? null }} isPro={false} active="admin-users" crumb={t('admin.navAdmin')}>
+    <AppShell user={{ name: session?.user?.name, email: session?.user?.email ?? '', role: session?.user?.role ?? 'admin', image: session?.user?.image ?? null }} isPro={false} active="admin-users" crumb={t('chrome.navAdmin')}>
       <div className="mb-5">
-        <h1 className="page-h">{t('admin.users')}</h1>
+        <h1 className="page-h">{t('chrome.adminUsers')}</h1>
         <p className="mt-1.5 text-[14.5px] text-fg-2">{t('admin.usersSub')}</p>
       </div>
 
@@ -130,7 +130,7 @@ function UsersPage() {
             </select>
           </label>
           <div className="flex items-center gap-3">
-            <span className="font-mono text-[13px] text-fg-3">{t('admin.pageOf', { page: String(currentPage), total: String(totalPages) })}</span>
+            <span className="font-mono text-[13px] text-fg-3">{t('common.pageOf', { page: String(currentPage), total: String(totalPages) })}</span>
             <div className="flex gap-1.5">
               <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setSearch({ page: 0 })}><ChevronsLeft size={15} /></Button>
               <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setSearch({ page: page - 1 })}><ChevronLeft size={15} /></Button>

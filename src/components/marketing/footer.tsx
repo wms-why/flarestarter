@@ -20,42 +20,42 @@ export function Footer({ theme }: { theme: 'light' | 'dark' }) {
         <div className="col-span-2 md:col-span-1">
           <Logo />
           <p className="mt-3.5 max-w-[22em] text-[13.5px] leading-relaxed text-fg-3">
-            {t('marketing.footerTagline')}
+            {t('chrome.footerTagline')}
           </p>
         </div>
 
         {/* Product */}
-        <FooterCol title={t('marketing.footerProduct')}>
-          <Link className="foot-link" to="/{-$locale}" hash="features">{t('marketing.navFeatures')}</Link>
-          <Link className="foot-link" to="/{-$locale}/pricing">{t('marketing.footerPricing')}</Link>
-          <Link className="foot-link" to="/{-$locale}/waitlist">{t('marketing.footerWaitlist')}</Link>
-          <Link className="foot-link" to="/{-$locale}/changelog">{t('marketing.footerChangelog')}</Link>
-          <Link className="foot-link" to="/{-$locale}/sponsor">{t('sponsor.footerSponsor')}</Link>
-          <a className="foot-link" href="/docs">{t('marketing.footerDocs')}</a>
+        <FooterCol title={t('chrome.footerProduct')}>
+          <Link className="foot-link" to="/{-$locale}" hash="features">{t('chrome.navFeatures')}</Link>
+          <Link className="foot-link" to="/{-$locale}/pricing">{t('chrome.footerPricing')}</Link>
+          <Link className="foot-link" to="/{-$locale}/waitlist">{t('chrome.footerWaitlist')}</Link>
+          <Link className="foot-link" to="/{-$locale}/changelog">{t('chrome.footerChangelog')}</Link>
+          <Link className="foot-link" to="/{-$locale}/sponsor">{t('chrome.footerSponsor')}</Link>
+          <a className="foot-link" href="/docs">{t('chrome.footerDocs')}</a>
         </FooterCol>
 
         {/* Resources */}
-        <FooterCol title={t('marketing.footerResources')}>
-          {GITHUB_URL && <a className="foot-link" href={GITHUB_URL}>{t('marketing.footerGithub')}</a>}
-          <a className="foot-link" href={TELEGRAM_URL} target="_blank" rel="noreferrer">{t('marketing.footerTelegram')}</a>
-          <a className="foot-link" href={X_URL} target="_blank" rel="noreferrer">{t('marketing.footerX')}</a>
-          <a className="foot-link" href={XHS_URL} target="_blank" rel="noreferrer">{t('marketing.footerXhs')}</a>
+        <FooterCol title={t('chrome.footerResources')}>
+          {GITHUB_URL && <a className="foot-link" href={GITHUB_URL}>{t('chrome.footerGithub')}</a>}
+          <a className="foot-link" href={TELEGRAM_URL} target="_blank" rel="noreferrer">{t('chrome.footerTelegram')}</a>
+          <a className="foot-link" href={X_URL} target="_blank" rel="noreferrer">{t('chrome.footerX')}</a>
+          <a className="foot-link" href={XHS_URL} target="_blank" rel="noreferrer">{t('chrome.footerXhs')}</a>
         </FooterCol>
 
         {/* Legal */}
-        <FooterCol title={t('marketing.footerLegal')}>
-          <Link className="foot-link" to="/{-$locale}/terms">{t('marketing.footerTerms')}</Link>
-          <Link className="foot-link" to="/{-$locale}/privacy">{t('marketing.footerPrivacy')}</Link>
+        <FooterCol title={t('chrome.footerLegal')}>
+          <Link className="foot-link" to="/{-$locale}/terms">{t('chrome.footerTerms')}</Link>
+          <Link className="foot-link" to="/{-$locale}/privacy">{t('chrome.footerPrivacy')}</Link>
           {/* LICENSE 链接是相对仓库的，没有仓库 URL 时一起隐藏，否则就是死链 */}
           {GITHUB_URL && (
-            <a className="foot-link" href={`${GITHUB_URL}/blob/main/LICENSE`}>{t('marketing.footerLicense')}</a>
+            <a className="foot-link" href={`${GITHUB_URL}/blob/main/LICENSE`}>{t('chrome.footerLicense')}</a>
           )}
         </FooterCol>
       </div>
 
       <div className="mt-8 flex flex-col items-start justify-between gap-4 border-t border-border pt-5 sm:flex-row sm:items-center">
         <p className="text-[13px] text-fg-3">
-          &copy; {year} {APP_LEGAL_NAME}. {t('marketing.footerRights')}
+          &copy; {year} {APP_LEGAL_NAME}. {t('chrome.footerRights')}
         </p>
         <div className="flex items-center gap-1">
           <ThemeToggle theme={theme} />

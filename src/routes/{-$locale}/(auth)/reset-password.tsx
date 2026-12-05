@@ -9,7 +9,8 @@ import { AuthCard, Field } from '@/features/auth/components/auth-card'
 import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/{-$locale}/(auth)/reset-password')({
-  head: ({ params }) => authPageHead(params, 'resetTitle'),
+  staticData: { copy: ['auth'] },
+  head: ({ params }) => authPageHead(params, 'reset'),
   validateSearch: (s: Record<string, unknown>): { token?: string } => ({
     token: typeof s.token === 'string' ? s.token : undefined,
   }),

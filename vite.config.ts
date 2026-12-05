@@ -76,6 +76,10 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.APP_GITHUB_URL': JSON.stringify(brand.appGithubUrl),
       'import.meta.env.APP_LEGAL_NAME': JSON.stringify(brand.appLegalName),
     },
+    build: {
+      // i18n 预算门禁（scripts/check-i18n-budget.mjs）靠它判断哪些模块进了 entry。
+      manifest: true,
+    },
     plugins: [
       mdx(),
       devtools(),

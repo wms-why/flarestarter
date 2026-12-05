@@ -14,6 +14,7 @@ import { Card } from '@/components/ui/card'
  * must never render for free users, use the hard gate instead:
  * `loader: () => requirePlan('pro')()` — it redirects to /pricing. */
 export const Route = createFileRoute('/{-$locale}/app/pro')({
+  staticData: { copy: ['billing'] },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   loader: async ({ params }) => {
     const [user, ent] = await Promise.all([requireUser({ data: { locale: (params as { locale?: string }).locale } }), getEntitlement()])
@@ -39,7 +40,7 @@ function Pro() {
   // feature gate: paid Pro OR admin; the topbar badge stays on ent.plan (billing truth)
   const unlocked = hasProAccess(user.role, ent)
   return (
-    <AppShell user={user} isPro={ent.plan === 'pro'} active="pro" crumb={t('app.proDemo')} paymentFailed={ent.paymentFailed}>
+    <AppShell user={user} isPro={ent.plan === 'pro'} active="pro" crumb={t('chrome.navProDemo')} paymentFailed={ent.paymentFailed}>
       <div className="mb-6 flex items-center gap-2.5">
         <h1 className="page-h">{t('billing.proArea')}</h1>
         <Badge variant="pro">Pro</Badge>

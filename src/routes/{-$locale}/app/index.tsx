@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 const rootRoute = getRouteApi('__root__')
 
 export const Route = createFileRoute('/{-$locale}/app/')({
+  staticData: { copy: ['account', 'billing', 'credits'] },
   validateSearch: (s: Record<string, unknown>): { checkout?: string } => ({
     checkout: typeof s.checkout === 'string' ? s.checkout : undefined,
   }),
@@ -28,9 +29,9 @@ function AppHome() {
   const isPro = ent.plan === 'pro'
 
   return (
-    <AppShell user={user} isPro={isPro} active="dashboard" crumb={t('app.dashboard')} paymentFailed={ent.paymentFailed}>
+    <AppShell user={user} isPro={isPro} active="dashboard" crumb={t('chrome.navDashboard')} paymentFailed={ent.paymentFailed}>
       <div className="mb-6">
-        <h1 className="page-h">{t('app.dashboard')}</h1>
+        <h1 className="page-h">{t('chrome.navDashboard')}</h1>
         <p className="mt-1.5 text-[14.5px] text-fg-2">{t('app.welcomeSub')}</p>
       </div>
 
@@ -41,7 +42,7 @@ function AppHome() {
       <div className="mb-7 flex flex-wrap items-center gap-3 text-sm text-fg-2">
         <span>{t('app.loggedInAs', { email: user.email })}</span>
         <Badge variant={isPro ? 'pro' : 'free'} dot>
-          {isPro ? t('billing.pro') : t('billing.free')}
+          {isPro ? t('common.pro') : t('common.free')}
         </Badge>
       </div>
 
@@ -73,7 +74,7 @@ function AppHome() {
               <Coins size={20} />
             </span>
             <div className="mb-1.5 mt-3.5 flex items-center gap-2">
-              <h3 className="m-0 text-[15px] font-semibold text-foreground">{t('credits.nav')}</h3>
+              <h3 className="m-0 text-[15px] font-semibold text-foreground">{t('chrome.navCredits')}</h3>
               <ArrowRight size={15} className="text-fg-3" />
             </div>
             <p className="m-0 text-[13px] leading-snug text-fg-3">{t('credits.dashboardSub')}</p>

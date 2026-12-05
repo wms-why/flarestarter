@@ -1,3 +1,4 @@
+import { seoCopy } from '@/features/i18n/core/pages'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { Suspense } from 'react'
@@ -11,10 +12,8 @@ import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/features/i18n/provider'
 import { selectChangelog, type ChangelogRaw, type ChangelogMeta } from '@/features/changelog/select'
 import browserCollections from 'collections/browser'
-import { dictionaries } from '@/features/i18n/locale'
 import type { Locale } from '@/features/i18n/locale'
 import { fmtDate } from '@/lib/format-date'
-import { APP_NAME } from '@/lib/brand'
 
 const rootRoute = getRouteApi('__root__')
 
@@ -33,6 +32,7 @@ const clientLoader = browserCollections.changelog.createClientLoader({
 })
 
 export const Route = createFileRoute('/{-$locale}/changelog')({
+  staticData: { copy: ['misc'] },
   loader: async ({ params }) => {
     const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
     const [origin, user, entries] = await Promise.all([
@@ -46,13 +46,12 @@ export const Route = createFileRoute('/{-$locale}/changelog')({
   head: ({ loaderData, params }) => {
     const origin = loaderData?.origin ?? ''
     const locale = ((params as { locale?: string }).locale ?? 'en') as Locale
-    const dict = dictionaries[locale]
+    const seo = seoCopy(locale, 'changelog')
     const { meta, links } = localeHead({
       origin,
       locale,
       path: '/changelog',
-      title: `${dict.changelog.title} — ${APP_NAME}`,
-      description: dict.changelog.subtitle,
+      ...seo,
     })
     return { meta, links }
   },

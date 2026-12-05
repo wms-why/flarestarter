@@ -49,10 +49,10 @@ function WaitlistAdmin() {
       }}
       isPro={false}
       active="admin-waitlist"
-      crumb={t('admin.navAdmin')}
+      crumb={t('chrome.navAdmin')}
     >
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">{t('admin.waitlist')} ({total})</h1>
+        <h1 className="text-xl font-semibold">{t('chrome.adminWaitlist')} ({total})</h1>
         <a href="/admin/waitlist.csv" className="text-sm text-primary hover:underline">{t('admin.waitlistExport')}</a>
       </div>
       <Card className="mt-4 overflow-x-auto">
@@ -79,7 +79,7 @@ function WaitlistAdmin() {
         {rows.length === 0 && <p className="p-6 text-sm text-fg-3">{t('admin.waitlistEmpty')}</p>}
       </Card>
       <div className="mt-4 flex items-center justify-end gap-2">
-        <span className="text-sm text-fg-3">{t('admin.pageOf', { page: page + 1, total: totalPages })}</span>
+        <span className="text-sm text-fg-3">{t('common.pageOf', { page: page + 1, total: totalPages })}</span>
         <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setSearch({ page: page - 1, pageSize })}>
           <ChevronLeft size={15} />
         </Button>

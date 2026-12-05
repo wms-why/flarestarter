@@ -10,6 +10,7 @@ import { APP_NAME } from '@/lib/brand'
 type Search = { tier?: string; interval?: string; provider?: string }
 
 export const Route = createFileRoute('/{-$locale}/checkout')({
+  staticData: { copy: ['billing'] },
   validateSearch: (s: Record<string, unknown>): Search => ({
     tier: typeof s.tier === 'string' ? s.tier : undefined,
     interval: s.interval === 'yearly' ? 'yearly' : 'monthly',

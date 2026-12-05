@@ -16,30 +16,30 @@ export function SiteNav({ theme, loggedIn }: { theme: 'light' | 'dark'; loggedIn
   const navLinks = (
     <>
       <Link to="/{-$locale}" hash="features" className="rounded-md px-2 py-3 text-sm font-medium text-fg-2 transition-colors hover:bg-bg-alt hover:text-foreground md:py-2">
-        {t('marketing.navFeatures')}
+        {t('chrome.navFeatures')}
       </Link>
       <Link to="/{-$locale}/pricing" className="rounded-md px-2 py-3 text-sm font-medium text-fg-2 transition-colors hover:bg-bg-alt hover:text-foreground md:py-2">
-        {t('marketing.navPricing')}
+        {t('chrome.navPricing')}
       </Link>
       <Link to="/{-$locale}/changelog" className="rounded-md px-2 py-3 text-sm font-medium text-fg-2 transition-colors hover:bg-bg-alt hover:text-foreground md:py-2">
-        {t('marketing.navChangelog')}
+        {t('chrome.navChangelog')}
       </Link>
       <Link to="/{-$locale}/sponsor" className="rounded-md px-2 py-3 text-sm font-medium text-fg-2 transition-colors hover:bg-bg-alt hover:text-foreground md:py-2">
-        {t('sponsor.navSponsor')}
+        {t('chrome.navSponsor')}
       </Link>
       <a href="/docs" className="rounded-md px-2 py-3 text-sm font-medium text-fg-2 transition-colors hover:bg-bg-alt hover:text-foreground md:py-2">
-        {t('marketing.navDocs')}
+        {t('chrome.navDocs')}
       </a>
     </>
   )
 
   const cta = loggedIn ? (
     <Link to="/{-$locale}/app" className={buttonVariants({ size: 'sm' })}>
-      {t('marketing.heroCtaPrimary')}
+      {t('chrome.getStarted')}
     </Link>
   ) : (
     <Link to="/{-$locale}/register" className={buttonVariants({ size: 'sm' })}>
-      {t('marketing.heroCtaPrimary')}
+      {t('chrome.getStarted')}
     </Link>
   )
 
@@ -64,10 +64,10 @@ export function SiteNav({ theme, loggedIn }: { theme: 'light' | 'dark'; loggedIn
           <a
             href={GITHUB_URL}
             className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'hidden md:inline-flex' })}
-            aria-label={t('marketing.githubStar')}
+            aria-label={t('chrome.githubStar')}
           >
             <Github size={16} />
-            <span className="hidden lg:inline">{t('marketing.githubStar')}</span>
+            <span className="hidden lg:inline">{t('chrome.githubStar')}</span>
           </a>
         )}
         <div className="hidden md:block">{cta}</div>
