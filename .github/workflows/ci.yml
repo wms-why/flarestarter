@@ -14,9 +14,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # wrangler.jsonc 不入库（含真实资源 id）；用提交的占位模板即可通过 build 检查
+      # apps/web/wrangler.jsonc 不入库（含真实资源 id）；用提交的占位模板即可通过 build 检查
       # （占位符只被烘焙进产物、不校验真实性，CI 不部署）。
-      - run: cp wrangler.example.jsonc wrangler.jsonc
+      # 下面所有命令都在仓库根跑：根 package.json 的脚本用 `pnpm --filter` 转到 apps/web。
+      - run: cp apps/web/wrangler.example.jsonc apps/web/wrangler.jsonc
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

@@ -53,7 +53,7 @@ Dark-first design with a terminal aesthetic. Every shot below is a real running 
 | Area | What you get |
 |------|--------------|
 | **Auth** | Email/password with mandatory verification, password reset, and account deletion via [better-auth](https://better-auth.com). Google & GitHub OAuth that gracefully hide themselves when their env vars are unset. Sessions use D1 as source of truth with a cookie cache. |
-| **Billing** | Five interchangeable payment providers — **Stripe**, **Waffo Pancake**, **Creem**, **PayPal**, **Dodo Payments** — each enabled by one `BILLING_PROVIDERS` switch and gated on its own secrets. Tiers, prices, feature bullets and per-provider product ids all live in one config file (`src/features/billing/plans.ts`); the pricing page renders from it and the checkout page shows the order summary before letting the buyer pick a provider. Config-driven tiers (free / Pro / Enterprise) with idempotent, provider-agnostic webhooks, plan-gated routes, and an in-app "update your payment method" banner on failed renewals (retry emails left to the vendor) — see [billing](https://flarestarter.com/docs/features/billing). |
+| **Billing** | Five interchangeable payment providers — **Stripe**, **Waffo Pancake**, **Creem**, **PayPal**, **Dodo Payments** — each enabled by one `BILLING_PROVIDERS` switch and gated on its own secrets. Tiers, prices, feature bullets and per-provider product ids all live in one config file (`apps/web/src/features/billing/plans.ts`); the pricing page renders from it and the checkout page shows the order summary before letting the buyer pick a provider. Config-driven tiers (free / Pro / Enterprise) with idempotent, provider-agnostic webhooks, plan-gated routes, and an in-app "update your payment method" banner on failed renewals (retry emails left to the vendor) — see [billing](https://flarestarter.com/docs/features/billing). |
 | **Storage** | [R2](https://developers.cloudflare.com/r2/) object storage with a working avatar upload (validated, streamed back through a serving route since R2 isn't public). Zero-config locally via miniflare. The reference for any file-upload feature — see [storage](https://flarestarter.com/docs/features/storage). |
 | **Email** | [Flowmails](https://flowmails.net) — with string templates (React Email isn't usable on workerd). Missing API key? Emails are captured to the console so local dev never blocks. |
 | **Waitlist** | A complete pre-launch signup loop: a public signup page, Turnstile bot protection, an admin management page + CSV export, (signups save to D1; export CSV from admin). |
@@ -93,10 +93,10 @@ pnpm install
 
 # 2. Create your local Wrangler config (holds D1/KV ids etc.; git-ignored,
 #    the reference template is committed)
-cp wrangler.example.jsonc wrangler.jsonc
+cp apps/web/wrangler.example.jsonc apps/web/wrangler.jsonc
 
 # 3. Configure local env (copy the example and fill in what you need)
-cp .dev.vars.example .dev.vars
+cp apps/web/.dev.vars.example apps/web/.dev.vars
 #    Everything is optional locally — blank Stripe/Flowmails keys degrade
 #    gracefully (no billing, console-captured emails).
 
@@ -123,41 +123,52 @@ pnpm cf-typegen        # regenerate worker-configuration.d.ts from wrangler.json
 
 ## Project structure
 
+A pnpm workspace monorepo. Run every `pnpm` command from the **repo root** — the
+root `package.json` has no dependencies and forwards each script to the app it
+belongs to.
+
 ```
-src/
-  features/        # vertical slices, each self-contained
-    auth/          # better-auth setup, middleware, social buttons
-    billing/       # 4 payment providers, tier config, entitlements, webhooks, hooks
-    storage/       # R2 object storage: validated upload + serving route (avatar)
-    email/         # Flowmails transport + string templates
-    waitlist/      # signup page + Turnstile + admin mgmt + CSV export
-    audience/      # (removed)
-    changelog/     # MDX-driven in-app changelog page (/changelog)
-    sponsor/       # standalone sponsor page: one-time/monthly Stripe + GitHub thanks wall
-    feedback/      # example feedback box: submit/list/admin governance — the teach-by-example slice
-    i18n/          # dictionaries (en/zh) + provider
-    seo/           # sitemap, robots, locale head tags
-    docs/          # fumadocs source/layout config + llms.txt text generation
-    admin/         # admin plugin wiring + dashboard
-    maintenance/   # Cron cleanup task (expired sessions/tokens/rate-limit rows)
-    theme/         # dark-first theme toggle
-    analytics/     # optional Google Analytics 4 (build-time switch, off by default)
-  routes/
-    {-$locale}/    # locale-prefixed pages: /, /zh, /admin, /app, ...
-    api/, docs/, docs-md/, llms.txt, robots.txt, sitemap.xml   # top-level routes (outside the locale group)
-  content/docs/    # in-app docs content (fumadocs mdx sources)
-  db/              # Drizzle schema barrel + client + migrations
-drizzle/           # generated SQL migrations (repo root, sibling of src/)
+apps/
+  web/             # the product: TanStack Start + Cloudflare Workers
+    src/
+      features/        # vertical slices, each self-contained
+        auth/          # better-auth setup, middleware, social buttons
+        billing/       # 5 payment providers, tier config, entitlements, webhooks, hooks
+        credits/       # optional credit ledger + shop, gated by CREDITS_ENABLED
+        storage/       # R2 object storage: validated upload + serving route (avatar)
+        email/         # Flowmails transport + string templates
+        waitlist/      # signup page + Turnstile + admin mgmt + CSV export
+        audience/      # (removed — no-op stub kept so waitlist callers don't break)
+        rust/          # optional Rust-core client: switch, transport, HMAC signing
+        changelog/     # MDX-driven in-app changelog page (/changelog)
+        sponsor/       # standalone sponsor page: one-time/monthly Stripe + GitHub thanks wall
+        feedback/      # example feedback box: submit/list/admin governance — the teach-by-example slice
+        i18n/          # dictionaries (en/zh) + provider
+        seo/           # sitemap, robots, locale head tags
+        docs/          # fumadocs source/layout config + llms.txt text generation
+        admin/         # admin plugin wiring + dashboard
+        maintenance/   # Cron cleanup task (expired sessions/tokens/rate-limit rows)
+        theme/         # dark-first theme toggle
+        analytics/     # optional Google Analytics 4 (build-time switch, off by default)
+      routes/
+        {-$locale}/    # locale-prefixed pages: /, /zh, /admin, /app, ...
+        api/, docs/, docs-md/, llms.txt, robots.txt, sitemap.xml   # top-level routes (outside the locale group)
+      content/docs/    # in-app docs content (fumadocs mdx sources)
+      db/              # Drizzle schema barrel + client + migrations
+    drizzle/           # generated SQL migrations (sibling of src/)
+    wrangler.jsonc     # local Wrangler config (git-ignored; copy from wrangler.example.jsonc)
+  core/            # optional Rust core (Cargo workspace; package.json only exposes pnpm core:* scripts)
+packages/          # reserved for shared packages
 ```
 
 ## Environment variables
 
-See [`.dev.vars.example`](.dev.vars.example) for the full list. Locally everything is optional and degrades gracefully. For production, the required secrets and how to set them are documented in [deploy](https://flarestarter.com/docs/getting-started/deploy):
+See [`.dev.vars.example`](apps/web/.dev.vars.example) for the full list. Locally everything is optional and degrades gracefully. For production, the required secrets and how to set them are documented in [deploy](https://flarestarter.com/docs/getting-started/deploy):
 
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (also drives canonical/sitemap origin) — **required**; validated at startup ([security](https://flarestarter.com/docs/platform/security))
 - `EMAIL_PROVIDER` (email provider — `flowmails`); `EMAIL_FLOWMAILS_APIKEY`, `EMAIL_FROM` (blank → console-captured)
 - `GOOGLE_CLIENT_ID/SECRET`, `GITHUB_CLIENT_ID/SECRET` (optional social login)
-- `BILLING_PROVIDERS` (billing provider roster — `stripe,waffo,creem,paypal,dodo`; unset = all, each still secret-gated); `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`; `WAFFO_*`, `CREEM_*`, `PAYPAL_*`, `DODO_PAYMENTS_*` for the others. **Product ids live in `src/features/billing/plans.ts`**, not in env. `STRIPE_WECHAT_PAY_ENABLED` (optional — set `false` to turn off WeChat Pay on the sponsor page)
+- `BILLING_PROVIDERS` (billing provider roster — `stripe,waffo,creem,paypal,dodo`; unset = all, each still secret-gated); `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`; `WAFFO_*`, `CREEM_*`, `PAYPAL_*`, `DODO_PAYMENTS_*` for the others. **Product ids live in `apps/web/src/features/billing/plans.ts`**, not in env. `STRIPE_WECHAT_PAY_ENABLED` (optional — set `false` to turn off WeChat Pay on the sponsor page)
 - `ADMIN_EMAILS`
 - `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (optional bot protection — [security](https://flarestarter.com/docs/platform/security))
 - `SENTRY_DSN` (optional server-side error reporting — [observability](https://flarestarter.com/docs/platform/observability)). Web Analytics needs no env var: Cloudflare injects the beacon at the edge once you enable it in the dashboard.
@@ -187,19 +198,19 @@ The **full first-time walkthrough** — creating D1/KV, setting secrets, running
 
 Docs are built into the main app — visit `/docs` to read them (powered by
 [Fumadocs](https://fumadocs.dev), deployed with the app, no separate Worker).
-Content lives in [`src/content/docs/`](src/content/docs/):
+Content lives in [`src/content/docs/`](apps/web/src/content/docs/):
 
-- [`install.mdx`](src/content/docs/getting-started/install.mdx) — local setup
-- [`deploy.mdx`](src/content/docs/getting-started/deploy.mdx) — production deployment
-- [`billing.mdx`](src/content/docs/features/billing.mdx) — billing & subscriptions, failed-payment (dunning) handling
-- [`security.mdx`](src/content/docs/platform/security.mdx) — security headers/CSP, env validation, rate limiting, per-plan quotas, Turnstile
-- [`observability.mdx`](src/content/docs/platform/observability.mdx) — analytics + Sentry
-- [`storage.mdx`](src/content/docs/features/storage.mdx) — R2 object storage / file uploads
-- [`migrations.mdx`](src/content/docs/getting-started/migrations.mdx) — D1 migration workflow
-- [`i18n.mdx`](src/content/docs/features/i18n.mdx) — locale routing & SEO origin
-- [`admin.mdx`](src/content/docs/features/admin.mdx) — admin bootstrap & roles
-- [`feedback.mdx`](src/content/docs/features/feedback.mdx) — feedback example domain: vertical-slice anatomy + copy-me checklist (add your own feature)
-- [`cf-gotchas.mdx`](src/content/docs/platform/cf-gotchas.mdx) — Cloudflare/workerd pitfalls
+- [`install.mdx`](apps/web/src/content/docs/getting-started/install.mdx) — local setup
+- [`deploy.mdx`](apps/web/src/content/docs/getting-started/deploy.mdx) — production deployment
+- [`billing.mdx`](apps/web/src/content/docs/features/billing.mdx) — billing & subscriptions, failed-payment (dunning) handling
+- [`security.mdx`](apps/web/src/content/docs/platform/security.mdx) — security headers/CSP, env validation, rate limiting, per-plan quotas, Turnstile
+- [`observability.mdx`](apps/web/src/content/docs/platform/observability.mdx) — analytics + Sentry
+- [`storage.mdx`](apps/web/src/content/docs/features/storage.mdx) — R2 object storage / file uploads
+- [`migrations.mdx`](apps/web/src/content/docs/getting-started/migrations.mdx) — D1 migration workflow
+- [`i18n.mdx`](apps/web/src/content/docs/features/i18n.mdx) — locale routing & SEO origin
+- [`admin.mdx`](apps/web/src/content/docs/features/admin.mdx) — admin bootstrap & roles
+- [`feedback.mdx`](apps/web/src/content/docs/features/feedback.mdx) — feedback example domain: vertical-slice anatomy + copy-me checklist (add your own feature)
+- [`cf-gotchas.mdx`](apps/web/src/content/docs/platform/cf-gotchas.mdx) — Cloudflare/workerd pitfalls
 
 > **Tip:** replace this content with your own product docs once you fork.
 

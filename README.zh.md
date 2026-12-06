@@ -53,7 +53,7 @@ FlareStarter 只交付能跑的东西：仓库里的每个功能都是真实实�
 | 模块 | 能力 |
 |------|------|
 | **认证** | 基于 [better-auth](https://better-auth.com) 的邮箱密码登录（强制邮箱验证）、找回密码、注销账号。Google 与 GitHub OAuth ——未配置环境变量时按钮自动隐藏（优雅降级）。会话以 D1 作为唯一数据源，并配合 cookie 缓存。 |
-| **计费** | 五家可互换的支付服务商——**Stripe**、**Waffo Pancake**、**Creem**、**PayPal**、**Dodo Payments**——每家由一个 `BILLING_PROVIDERS` 开关控制启停，并各自受密钥门控。档位、价格、功能点、以及每家在各周期上的商品 ID 全部收敛在一个配置文件（`src/features/billing/plans.ts`）里：定价页由它渲染，结账页先展示订单的价格与具体权益，再让买家挑支付商。配置驱动的三档（免费 / Pro / 企业版）、与服务商无关的幂等 webhook、基于套餐的路由守卫，续费扣款失败时在 app 内提示更新支付方式（重试邮件交给服务商）——见 [计费文档](https://flarestarter.com/docs/features/billing)。 |
+| **计费** | 五家可互换的支付服务商——**Stripe**、**Waffo Pancake**、**Creem**、**PayPal**、**Dodo Payments**——每家由一个 `BILLING_PROVIDERS` 开关控制启停，并各自受密钥门控。档位、价格、功能点、以及每家在各周期上的商品 ID 全部收敛在一个配置文件（`apps/web/src/features/billing/plans.ts`）里：定价页由它渲染，结账页先展示订单的价格与具体权益，再让买家挑支付商。配置驱动的三档（免费 / Pro / 企业版）、与服务商无关的幂等 webhook、基于套餐的路由守卫，续费扣款失败时在 app 内提示更新支付方式（重试邮件交给服务商）——见 [计费文档](https://flarestarter.com/docs/features/billing)。 |
 | **存储** | [R2](https://developers.cloudflare.com/r2/) 对象存储，内置完整的头像上传功能（包含类型与大小校验）。R2 存储桶默认非公开，图片通过服务端路由以流式代理返回。本地开发经 miniflare 零配置即可使用。这可用作后续所有文件上传功能的参考实现——见 [存储文档](https://flarestarter.com/docs/features/storage)。 |
 | **邮件** | [Flowmails](https://flowmails.net) + 字符串模板（React Email 在 workerd 上不可用）。如果没配 API key，邮件会直接打印到控制台，确保本地开发不会被卡住。 |
 | **等待列表 (Waitlist)** | 完整的 pre-launch 报名闭环：公开报名页、Turnstile 防刷、后台管理页 + CSV 导出，报名邮箱保存到 D1，后台可导出 CSV。 |
@@ -92,10 +92,10 @@ FlareStarter 只交付能跑的东西：仓库里的每个功能都是真实实�
 pnpm install
 
 # 2. 生成本地 Wrangler 配置 (含 D1/KV id 等，git 忽略；参考模板已提交)
-cp wrangler.example.jsonc wrangler.jsonc
+cp apps/web/wrangler.example.jsonc apps/web/wrangler.jsonc
 
 # 3. 配置本地环境变量 (复制示例，按需填写)
-cp .dev.vars.example .dev.vars
+cp apps/web/.dev.vars.example apps/web/.dev.vars
 # 本地一切都可选 —— Stripe/Flowmails key 留空会优雅降级
 # (无计费入口、邮件直接打印到控制台)。
 
@@ -122,41 +122,50 @@ pnpm cf-typegen        # 从 wrangler.jsonc 重新生成 worker-configuration.d.
 
 ## 目录结构
 
+pnpm workspace monorepo。**所有 `pnpm` 命令都在仓库根跑**——根 `package.json` 不声明依赖，只把脚本转发给对应的 app。
+
 ```text
-src/
-  features/        # 按业务逻辑纵向切片，每个模块自包含
-    auth/          # better-auth 配置、中间件、社交登录按钮
-    billing/       # 4 家支付服务商、档位配置、权益控制、webhook、事件钩子
-    storage/       # R2 对象存储：校验上传 + 服务路由 (如头像)
-    email/         # Flowmails 发送通道 + 字符串模板
-    waitlist/      # 报名页 + Turnstile + 后台管理 + CSV 导出
-    audience/      # （已移除）
-    changelog/     # MDX 驱动的站内更新日志页 (/changelog)
-    sponsor/       # 独立赞助页:一次性/月度 Stripe 收款 + GitHub 致谢墙
-    feedback/      # 示例反馈箱:提交/我的列表/后台治理 —— 加自己功能的教学范本
-    i18n/          # 语言字典 (en/zh) + provider
-    seo/           # sitemap、robots、多语言 head 标签
-    docs/          # fumadocs 源/布局配置 + llms.txt 文本生成
-    admin/         # admin 插件接线 + 仪表盘
-    maintenance/   # Cron 定时清理任务 (过期 session/token/限流行)
-    theme/         # 暗色优先的主题切换
-    analytics/     # 可选的 Google Analytics 4（构建期开关，默认不集成）
-  routes/
-    {-$locale}/    # 带可选语言前缀的页面：/、/zh、/admin、/app …
-    api/, docs/, docs-md/, llms.txt, robots.txt, sitemap.xml   # 顶级路由（locale 组之外）
-  content/docs/    # 站内文档内容 (fumadocs 的 mdx 源)
-  db/              # Drizzle schema barrel + client + 迁移逻辑
-drizzle/           # 生成的 SQL 迁移文件（仓库根，与 src/ 同级）
+apps/
+  web/             # 产品本体：TanStack Start + Cloudflare Workers
+    src/
+      features/        # 按业务逻辑纵向切片，每个模块自包含
+        auth/          # better-auth 配置、中间件、社交登录按钮
+        billing/       # 5 家支付服务商、档位配置、权益控制、webhook、事件钩子
+        credits/       # 可选积分账本 + 商店，由 CREDITS_ENABLED 开关控制
+        storage/       # R2 对象存储：校验上传 + 服务路由 (如头像)
+        email/         # Flowmails 发送通道 + 字符串模板
+        waitlist/      # 报名页 + Turnstile + 后台管理 + CSV 导出
+        audience/      # （已移除 —— 仅留 no-op stub，避免 waitlist 调用方报错）
+        rust/          # 可选 Rust 内核客户端：开关、选路、HMAC 签名
+        changelog/     # MDX 驱动的站内更新日志页 (/changelog)
+        sponsor/       # 独立赞助页:一次性/月度 Stripe 收款 + GitHub 致谢墙
+        feedback/      # 示例反馈箱:提交/我的列表/后台治理 —— 加自己功能的教学范本
+        i18n/          # 语言字典 (en/zh) + provider
+        seo/           # sitemap、robots、多语言 head 标签
+        docs/          # fumadocs 源/布局配置 + llms.txt 文本生成
+        admin/         # admin 插件接线 + 仪表盘
+        maintenance/   # Cron 定时清理任务 (过期 session/token/限流行)
+        theme/         # 暗色优先的主题切换
+        analytics/     # 可选的 Google Analytics 4（构建期开关，默认不集成）
+      routes/
+        {-$locale}/    # 带可选语言前缀的页面：/、/zh、/admin、/app …
+        api/, docs/, docs-md/, llms.txt, robots.txt, sitemap.xml   # 顶级路由（locale 组之外）
+      content/docs/    # 站内文档内容 (fumadocs 的 mdx 源)
+      db/              # Drizzle schema barrel + client + 迁移逻辑
+    drizzle/           # 生成的 SQL 迁移文件（与 src/ 同级）
+    wrangler.jsonc     # 本地 Wrangler 配置（已 git 忽略；从 wrangler.example.jsonc 复制）
+  core/            # 可选的 Rust 内核（Cargo workspace；package.json 仅用于暴露 pnpm core:* 脚本）
+packages/          # 预留：抽出共享包时放这里
 ```
 
 ## 环境变量
 
-完整清单见 [`.dev.vars.example`](.dev.vars.example)。本地开发时一切可选，支持优雅降级。生产环境所需的 secrets 及配置方式见 [部署文档](https://flarestarter.com/docs/getting-started/deploy)：
+完整清单见 [`.dev.vars.example`](apps/web/.dev.vars.example)。本地开发时一切可选，支持优雅降级。生产环境所需的 secrets 及配置方式见 [部署文档](https://flarestarter.com/docs/getting-started/deploy)：
 
 - `BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`（同时决定 canonical / sitemap origin）—— **必填**；启动时校验（见 [安全文档](https://flarestarter.com/docs/platform/security)）。
 - `EMAIL_PROVIDER`（邮件服务商：`flowmails`）；`EMAIL_FLOWMAILS_APIKEY`；`EMAIL_FROM`（留空则由控制台捕获）。
 - `GOOGLE_CLIENT_ID/SECRET`、`GITHUB_CLIENT_ID/SECRET`（可选社交登录）。
-- `BILLING_PROVIDERS`（计费服务商名单——`stripe,waffo,creem,paypal,dodo`；不设 = 各家全开，各家仍受密钥门控）；`STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`，其余几家的 `WAFFO_*`、`CREEM_*`、`PAYPAL_*`、`DODO_PAYMENTS_*`。**商品 ID 在 `src/features/billing/plans.ts` 里，不在环境变量中**。`STRIPE_WECHAT_PAY_ENABLED`（可选,设 `false` 关掉赞助页的微信支付入口）。
+- `BILLING_PROVIDERS`（计费服务商名单——`stripe,waffo,creem,paypal,dodo`；不设 = 各家全开，各家仍受密钥门控）；`STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`，其余几家的 `WAFFO_*`、`CREEM_*`、`PAYPAL_*`、`DODO_PAYMENTS_*`。**商品 ID 在 `apps/web/src/features/billing/plans.ts` 里，不在环境变量中**。`STRIPE_WECHAT_PAY_ENABLED`（可选,设 `false` 关掉赞助页的微信支付入口）。
 - `ADMIN_EMAILS`（管理员邮箱）。
 - `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`（可选的 bot 防护——见 [安全文档](https://flarestarter.com/docs/platform/security)）。
 - `SENTRY_DSN`（可选的服务端错误上报——见 [可观测性文档](https://flarestarter.com/docs/platform/observability)）。Web Analytics 不需要环境变量：在 Cloudflare 控制台开启后，beacon 由边缘自动注入。
@@ -182,19 +191,19 @@ wrangler deploy
 ## 文档
 
 项目文档已内置于主应用，访问 `/docs` 即可阅读（基于 [Fumadocs](https://fumadocs.dev)，随应用一同部署）。
-文档源文件存放在 [`src/content/docs/`](src/content/docs/) (中文版)：
+文档源文件存放在 [`src/content/docs/`](apps/web/src/content/docs/) (中文版)：
 
-- [`install.mdx`](src/content/docs/getting-started/install.mdx) —— 本地环境安装
-- [`deploy.mdx`](src/content/docs/getting-started/deploy.mdx) —— 生产环境部署
-- [`billing.mdx`](src/content/docs/features/billing.mdx) —— 计费与订阅、扣款失败（dunning）处理
-- [`security.mdx`](src/content/docs/platform/security.mdx) —— 安全响应头/CSP、环境变量校验、接口限流、按 plan 配额、Turnstile 验证码
-- [`observability.mdx`](src/content/docs/platform/observability.mdx) —— 访问分析 + Sentry 接入
-- [`storage.mdx`](src/content/docs/features/storage.mdx) —— R2 对象存储与文件上传
-- [`migrations.mdx`](src/content/docs/getting-started/migrations.mdx) —— D1 数据库迁移流程
-- [`i18n.mdx`](src/content/docs/features/i18n.mdx) —— 语言路由 & SEO origin 处理
-- [`admin.mdx`](src/content/docs/features/admin.mdx) —— 运营后台引导 & 角色权限
-- [`feedback.mdx`](src/content/docs/features/feedback.mdx) —— 反馈箱示例域:垂直切片解剖 + 照抄清单（加你自己的功能）
-- [`cf-gotchas.mdx`](src/content/docs/platform/cf-gotchas.mdx) —— Cloudflare / workerd 踩坑记录
+- [`install.mdx`](apps/web/src/content/docs/getting-started/install.mdx) —— 本地环境安装
+- [`deploy.mdx`](apps/web/src/content/docs/getting-started/deploy.mdx) —— 生产环境部署
+- [`billing.mdx`](apps/web/src/content/docs/features/billing.mdx) —— 计费与订阅、扣款失败（dunning）处理
+- [`security.mdx`](apps/web/src/content/docs/platform/security.mdx) —— 安全响应头/CSP、环境变量校验、接口限流、按 plan 配额、Turnstile 验证码
+- [`observability.mdx`](apps/web/src/content/docs/platform/observability.mdx) —— 访问分析 + Sentry 接入
+- [`storage.mdx`](apps/web/src/content/docs/features/storage.mdx) —— R2 对象存储与文件上传
+- [`migrations.mdx`](apps/web/src/content/docs/getting-started/migrations.mdx) —— D1 数据库迁移流程
+- [`i18n.mdx`](apps/web/src/content/docs/features/i18n.mdx) —— 语言路由 & SEO origin 处理
+- [`admin.mdx`](apps/web/src/content/docs/features/admin.mdx) —— 运营后台引导 & 角色权限
+- [`feedback.mdx`](apps/web/src/content/docs/features/feedback.mdx) —— 反馈箱示例域:垂直切片解剖 + 照抄清单（加你自己的功能）
+- [`cf-gotchas.mdx`](apps/web/src/content/docs/platform/cf-gotchas.mdx) —— Cloudflare / workerd 踩坑记录
 
 > **建议**：上线后，可以将这些内容替换为你自己的产品文档（或者继续用它来记录你的项目开发心得）。
 

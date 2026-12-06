@@ -1,7 +1,7 @@
 /**
- * CI helper: generate `wrangler.jsonc` (git-ignored) from the committed
- * `wrangler.example.jsonc` template by injecting the real production resource
- * ids. Run in the Deploy workflow before `pnpm build`.
+ * CI helper: generate `apps/web/wrangler.jsonc` (git-ignored) from the committed
+ * `apps/web/wrangler.example.jsonc` template by injecting the real production
+ * resource ids. Run in the Deploy workflow before `pnpm build`.
  *
  * Values come from repo Variables (Settings → Secrets and variables → Actions →
  * Variables) — these are identifiers, not secrets:
@@ -17,6 +17,13 @@
  * every sync with upstream. With this, downstream sets one repo Variable.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+// Paths are resolved from this file (`.github/scripts/`), not from `process.cwd()`,
+// so the script works whether CI runs it from the repo root or from `apps/web`.
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
+const EXAMPLE = `${REPO_ROOT}apps/web/wrangler.example.jsonc`
+const OUTPUT = `${REPO_ROOT}apps/web/wrangler.jsonc`
 
 const { CF_PROD_D1_ID, CF_PROD_KV_ID, CF_PROD_DOMAIN, CF_WORKER_NAME } = process.env
 
@@ -28,7 +35,7 @@ if (!CF_PROD_D1_ID || !CF_PROD_KV_ID) {
 /** The production worker name. `CF_WORKER_NAME` is a prefix, matching the template's `-production` convention. */
 const PROD_WORKER_NAME = `${(CF_WORKER_NAME || '').trim() || 'flarestarter'}-production`
 
-const text = readFileSync('wrangler.example.jsonc', 'utf8')
+const text = readFileSync(EXAMPLE, 'utf8')
 
 // Split at the production env block so replacements never touch staging placeholders.
 const at = text.indexOf('"production"')
@@ -76,7 +83,7 @@ if (CF_PROD_DOMAIN) {
   )
 }
 
-writeFileSync('wrangler.jsonc', head + prod)
+writeFileSync(OUTPUT, head + prod)
 console.log(
   `Generated wrangler.jsonc for production as "${PROD_WORKER_NAME}"` +
     `${currentName === PROD_WORKER_NAME ? '' : ` (renamed from "${currentName}")`}` +

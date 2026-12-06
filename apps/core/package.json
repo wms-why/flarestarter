@@ -1,0 +1,14 @@
+{
+  "name": "@flarestarter/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Rust core (Turso queue + R2 object store) — a Cargo workspace exposed to the pnpm graph only for its scripts. No npm dependencies; never published.",
+  "scripts": {
+    "dev": "cargo run -p flarestarter-core",
+    "migrate": "cargo run -p flarestarter-core -- migrate",
+    "secret": "cargo run -q -p flarestarter-core -- gen-secret",
+    "build": "cargo build --release -p flarestarter-core",
+    "test": "cargo test",
+    "lint": "cargo fmt --all --check && cargo clippy --all-targets -- -D warnings"
+  }
+}

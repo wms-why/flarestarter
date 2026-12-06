@@ -10,11 +10,25 @@ and runnable on the Cloudflare free-to-cheap stack.
 - A Cloudflare account (free tier is enough)
 - `wrangler` ships as a dev dependency — no global install needed
 
+## Repository layout
+
+pnpm workspace monorepo — run every command from the **repo root**:
+
+| Path | What |
+|------|------|
+| `apps/web/` | the product: TanStack Start + Cloudflare Workers (own `package.json`, `@flarestarter/web`) |
+| `apps/core/` | the optional Rust core — a Cargo workspace; its `package.json` only exposes `pnpm core:*` scripts |
+| `packages/` | reserved for shared packages |
+
+The root `package.json` has no dependencies; its scripts forward to the apps
+(`pnpm build` = `pnpm --filter @flarestarter/web build`). `pnpm install` must run at the root.
+
 ## Local setup
 
 ```bash
 pnpm install
-cp .dev.vars.example .dev.vars   # everything is optional locally; blanks degrade gracefully
+cp apps/web/wrangler.example.jsonc apps/web/wrangler.jsonc   # fill in your own resource ids
+cp apps/web/.dev.vars.example apps/web/.dev.vars   # everything is optional locally; blanks degrade gracefully
 pnpm db:migrate:local         # create the local D1 schema
 pnpm dev                      # http://localhost:3000
 ```
@@ -34,14 +48,14 @@ pnpm build       # production build
 
 - **Branch** off `main`: `feat/...`, `fix/...`, `docs/...`, `chore/...`.
 - **Commits**: [Conventional Commits](https://www.conventionalcommits.org) (`feat(storage): ...`, `fix(billing): ...`). Keep them scoped and self-describing.
-- **Code style**: match the surrounding file. Features live as self-contained vertical slices under `src/features/<name>/`; never hand-write owner filters — use `scopeFromUser`/`ownedBy`/`withOwner` from `src/db/scope.ts`.
-- **Env access**: only via `src/lib/env.ts` (never `process.env`). New vars go in `wrangler.jsonc` vars, `.dev.vars.example`, and the zod schema in `src/lib/env-validate.ts`.
+- **Code style**: match the surrounding file. Features live as self-contained vertical slices under `apps/web/src/features/<name>/`; never hand-write owner filters — use `scopeFromUser`/`ownedBy`/`withOwner` from `apps/web/src/db/scope.ts`.
+- **Env access**: only via `apps/web/src/lib/env.ts` (never `process.env`). New vars go in `apps/web/wrangler.jsonc` vars, `apps/web/.dev.vars.example`, and the zod schema in `apps/web/src/lib/env-validate.ts`.
 - **Tests**: name them `*.node.test.ts` (pure/node pool) or `*.workers.test.ts` (real D1/R2 via miniflare). Add tests for new logic.
-- **Docs**: if you change setup/deploy/behaviour, update the relevant file in `src/content/docs/`.
+- **Docs**: if you change setup/deploy/behaviour, update the relevant file in `apps/web/src/content/docs/`.
 
 ## Database gotcha
 
-Local D1 state persists under `.wrangler/state`. If you switch between branches with
+Local D1 state persists under `apps/web/.wrangler/state`. If you switch between branches with
 **different migrations**, the local DB can drift (a table from another branch lingers
 with the wrong shape). Reset it:
 
@@ -52,7 +66,7 @@ pnpm db:reset:local   # wipe + re-migrate + re-seed
 ## Cloudflare/workerd notes
 
 The runtime is workerd, not Node — some npm packages won't work (e.g. React Email).
-See [`src/content/docs/platform/cf-gotchas.mdx`](src/content/docs/platform/cf-gotchas.mdx) before reaching for a dependency.
+See [`apps/web/src/content/docs/platform/cf-gotchas.mdx`](apps/web/src/content/docs/platform/cf-gotchas.mdx) before reaching for a dependency.
 
 ## Reporting bugs / proposing features
 

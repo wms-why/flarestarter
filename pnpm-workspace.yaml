@@ -1,3 +1,11 @@
+# Monorepo layout:
+#   apps/web   — the TanStack Start + Cloudflare Workers app (the product)
+#   apps/core  — the Rust core (Cargo workspace). It is a pnpm package ONLY for
+#                its scripts (`pnpm core:*`); it has no npm dependencies.
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
 # pnpm reads its settings from this file (the `pnpm` field in package.json was
 # removed in pnpm v11). `allowBuilds` replaces the old `onlyBuiltDependencies`
 # list: every dependency that ships a build script must be explicitly allowed
