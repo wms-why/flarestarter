@@ -18,7 +18,6 @@ import { zh } from './dictionaries/zh'
 import { dictionaries } from './dictionaries'
 import { locales, lookup } from './locale'
 import { APP_NAME } from '@/lib/brand'
-import { sponsorConfig } from '@/features/sponsor/sponsor.config'
 import { planTiers } from '@/features/billing/plans'
 import { creditPacks } from '@/features/credits/credit-packs'
 
@@ -26,7 +25,6 @@ import { creditPacks } from '@/features/credits/credit-packs'
 const SAME_AS_EN_ALLOWED = [
   'common.appName', // '{app}' 占位符，两种语言都是它
   'seo.site.title', // 同上
-  'sponsor.titleHl', // 同上
   'common.pro',
   'marketing.gitClone', // `git clone` 是命令
   'marketing.feature1Metric',
@@ -36,7 +34,6 @@ const SAME_AS_EN_ALLOWED = [
   'chrome.footerX',
   'features.f6Title',
   'features.f7Title',
-  'sponsor.githubPlaceholder',
 ] as const
 
 const enEntries = flatten(en)
@@ -128,20 +125,11 @@ test('顶层 namespace 与切片归属一致', () => {
     'marketing',
     'rust',
     'seo',
-    'sponsor',
     'storage',
   ])
 })
 
 test('动态 key 的取值域都有对应文案（新增状态不会渲染成 key）', () => {
-  // sponsor.tiers.{nameKey}.{name,perks}
-  const enKeys = new Set(enEntries.map((e) => e.key))
-  for (const period of Object.values(sponsorConfig.tiers)) {
-    for (const tier of period) {
-      expect(lookup(en, `sponsor.tiers.${tier.nameKey}.name`), tier.nameKey).toBeTruthy()
-      expect(enKeys.has(`sponsor.tiers.${tier.nameKey}.perks[0]`), tier.nameKey).toBe(true)
-    }
-  }
   // storage.{reason}（AvatarReason × client ∪ server）
   for (const reason of ['empty', 'type', 'size', 'noFile', 'failed']) {
     expect(lookup(en, `storage.${reason}`), reason).toBeTruthy()

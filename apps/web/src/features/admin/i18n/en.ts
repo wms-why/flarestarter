@@ -39,13 +39,6 @@ export const en = {
     rowsPerPage: 'Rows per page',
     noResults: 'No users found',
     closeDrawer: 'Close',
-    sponsorsSub: 'Every sponsorship, with wall visibility controls.',
-    amount: 'Amount',
-    message: 'Message',
-    hide: 'Hide',
-    unhide: 'Unhide',
-    hiddenBadge: 'Hidden',
-    sponsorsExport: 'Export CSV',
   },
   rust: {
     title: 'Rust core',

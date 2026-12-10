@@ -42,9 +42,9 @@ test('flowmailsTransport 透传 SDK 的类型化错误', async () => {
   await expect(t.send(sample)).rejects.toThrow('from_domain_mismatch')
 })
 
-test('createTransport：flowmails 缺一个合法 EMAIL_FROM 就降级到 dev transport', async () => {
+test('createTransport：缺一个合法 EMAIL_FROM 就降级到 dev transport', async () => {
   flowmailsSend.mockClear()
-  const t = await createTransport('flowmails', 'fm_key', 'not-an-address')
+  const t = await createTransport('fm_key', 'not-an-address')
   await t.send(sample)
   expect(flowmailsSend).not.toHaveBeenCalled()
 })

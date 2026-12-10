@@ -1,1 +1,0 @@
-ALTER TABLE `sponsorship` ADD `message` text;

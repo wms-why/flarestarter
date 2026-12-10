@@ -3,9 +3,8 @@ import type { en } from './dictionaries/en'
 /**
  * 所有合法文案 key（点路径字面量联合）。
  *
- * 为什么不用 `keyof` 递归到底：`sponsor.tiers.*.perks` 这类叶子是 `string[]`，
- * 它不是一条文案，不能生成 `sponsor.tiers.backer.perks.0` 这种假 key——读数组
- * 只能经 `useDict()`。所以递归**遇到数组立即停止**（返回 never）。
+ * 为什么不用 `keyof` 递归到底：数组叶子（如 `string[]`）里的每一项不是一条
+ * 可 `t()` 的文案，不能生成 `xx.0` 这种假 key——读数组只能经 `useDict()`。所以递归**遇到数组立即停止**（返回 never）。
  */
 type Paths<T> = T extends string
   ? never

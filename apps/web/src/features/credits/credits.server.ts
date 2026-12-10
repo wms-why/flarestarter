@@ -16,7 +16,6 @@
 import { eq, sql } from 'drizzle-orm'
 import type { DB } from '@/db/client'
 import { creditAccount, creditLedger, type CreditAccount, type CreditLedgerKind, type CreditLedgerRow } from './credits.schema'
-import { ownedBy, scopeFromUser } from '@/db/scope'
 import { rawD1, toQuery } from '@/db/raw'
 import { effectivePlanForCredits, monthlyGrantFor, periodKeyFor } from './credits.core'
 import type { Plan } from '../billing/plans'
@@ -107,7 +106,7 @@ export async function getCreditAccount(
 
 /** Read the account row directly; undefined only if the row vanished. */
 async function accountRow(db: DB, userId: string): Promise<CreditAccount> {
-  const rows = await db.select().from(creditAccount).where(ownedBy(creditAccount, scopeFromUser(userId)))
+  const rows = await db.select().from(creditAccount).where(eq(creditAccount.userId, userId))
   const row = rows[0]
   if (!row) throw new Error(`credit account missing for user ${userId}`)
   return row
@@ -286,7 +285,7 @@ export async function applyCreditDelta(
 
 /** Read the account row or undefined (no throw). */
 async function accountRowOrNull(db: DB, userId: string): Promise<CreditAccount | undefined> {
-  const rows = await db.select().from(creditAccount).where(ownedBy(creditAccount, scopeFromUser(userId)))
+  const rows = await db.select().from(creditAccount).where(eq(creditAccount.userId, userId))
   return rows[0]
 }
 
@@ -423,15 +422,12 @@ export async function listLedger(
   opts: LedgerListOptions,
 ): Promise<{ rows: CreditLedgerRow[]; total: number }> {
   const d1 = rawD1(db)
-  const scope = scopeFromUser(userId)
-  const totalRows = await db.select({ n: sql<number>`count(*)` }).from(creditLedger).where(ownedBy(creditLedger, scope))
+  const totalRows = await db.select({ n: sql<number>`count(*)` }).from(creditLedger).where(eq(creditLedger.userId, userId))
   const total = Number(totalRows[0]?.n ?? 0)
   const offset = Math.max(0, (opts.page - 1) * opts.pageSize)
-  // The owner filter comes from `ownedBy` — never hand-written — so this stays
-  // correct when the commercial build swaps `ownerId` for `tenantId`.
   const pageSql = sql`SELECT id, user_id, delta, balance_after, kind, idempotency_key, ref, note, created_at
        FROM credit_ledger
-      WHERE ${ownedBy(creditLedger, scope)}
+      WHERE ${eq(creditLedger.userId, userId)}
       ORDER BY created_at DESC, rowid DESC
       LIMIT ${opts.pageSize} OFFSET ${offset}`
   const compiled = toQuery(db, pageSql)
@@ -462,7 +458,7 @@ export async function reconcileAccount(
   db: DB,
   userId: string,
 ): Promise<{ drifted: boolean; balance: number }> {
-  const rows = await db.select({ delta: creditLedger.delta }).from(creditLedger).where(ownedBy(creditLedger, scopeFromUser(userId)))
+  const rows = await db.select({ delta: creditLedger.delta }).from(creditLedger).where(eq(creditLedger.userId, userId))
   const sum = rows.reduce((acc, r) => acc + r.delta, 0)
   const acct = await accountRowOrNull(db, userId)
   if (!acct) {
@@ -471,7 +467,7 @@ export async function reconcileAccount(
   if (acct.balance !== sum) {
     await db.update(creditAccount)
       .set({ balance: sum, updatedAt: new Date(Date.now()) })
-      .where(ownedBy(creditAccount, scopeFromUser(userId)))
+      .where(eq(creditAccount.userId, userId))
     return { drifted: true, balance: sum }
   }
   return { drifted: false, balance: sum }

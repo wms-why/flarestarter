@@ -6,11 +6,9 @@ import { clampPage, clampPageSize, clampSortDir } from './params'
 import { getAdminStats } from './admin.server'
 import type { AdminStats } from './admin.server'
 import { getAdminUsers, type AdminUsersParams, type AdminUserRow } from './getAdminUsers'
-import { listSponsorships, setSponsorshipHidden, type AdminSponsorRow } from '@/features/sponsor/sponsor.server'
 
 export type { AdminStats }
 export type { AdminUserRow }
-export type { AdminSponsorRow }
 
 /** 仅管理员可过；非管理员 → 404（不泄露 admin 存在）。返回 admin user。 */
 export const requireAdmin = createServerFn({ method: 'GET' }).handler(() => assertAdmin())
@@ -33,20 +31,4 @@ export const getAdminUsersFn = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<{ rows: AdminUserRow[]; total: number }> => {
     await assertAdmin()
     return getAdminUsers(createDb(env.DB), env.STRIPE_SECRET_KEY, data)
-  })
-
-/** server fn: assertAdmin → list sponsorships paginated (governance view). */
-export const getSponsorshipsFn = createServerFn({ method: 'GET' })
-  .validator((d: { page?: number; pageSize?: number }) => ({ page: clampPage(d?.page), pageSize: clampPageSize(d?.pageSize) }))
-  .handler(async ({ data }): Promise<{ rows: AdminSponsorRow[]; total: number }> => {
-    await assertAdmin()
-    return listSponsorships(createDb(env.DB), data)
-  })
-
-/** server fn: assertAdmin → hide/unhide a sponsorship on the public wall. */
-export const setSponsorshipHiddenFn = createServerFn({ method: 'POST' })
-  .validator((d: { id: string; hidden: boolean }) => d)
-  .handler(async ({ data }): Promise<void> => {
-    await assertAdmin()
-    await setSponsorshipHidden(createDb(env.DB), data.id, data.hidden)
   })

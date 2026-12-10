@@ -5,26 +5,25 @@ title: "邮件"
 事务性邮件通过 **Flowmails** 发送。模板文案来自 i18n 字典，所以邮件天然双语。本地不配 key 时不会真发，
 链接直接打到控制台。
 
-> **fork 后你要改哪:** 换服务商改 `.dev.vars` / secret 里的 `EMAIL_PROVIDER`;改文案在 i18n
-> 字典的 `email` 段;改邮件外观在 `src/features/email/templates.ts`;改发件地址改 `EMAIL_FROM`。
+> **fork 后你要改哪:** 换发信服务商改 `src/features/email/`;改文案在 i18n 字典的 `email` 段;
+> 改邮件外观在 `src/features/email/templates.ts`;改发件地址改 `EMAIL_FROM`。
 
 ## 环境变量
 
 | 变量 | 作用 |
 |------|------|
-| `EMAIL_PROVIDER` | `flowmails`（默认）。写错(如 `flowmail`)会让**启动直接报错**,不会悄悄回落 |
-| `EMAIL_FLOWMAILS_APIKEY` | Flowmails 密钥(`fm_…`),仅在 `EMAIL_PROVIDER=flowmails` 时读取 |
+| `EMAIL_FLOWMAILS_APIKEY` | Flowmails 密钥(`fm_…`)。没配 = 不真发,降级到控制台 |
 | `EMAIL_FROM` | 发件人,`noreply@yourdomain.com` 或 `Acme <noreply@yourdomain.com>` |
 
 ## 工作原理
 
 统一入口是 `sendEmail(input)`(`src/features/email/email.server.ts`):
 
-- 按 `EMAIL_PROVIDER` 选服务商 → 取**该服务商**的 key → 有 key 就真发;**没有 key → 降级到
+- 取 `EMAIL_FLOWMAILS_APIKEY` → 有 key 就真发;**没有 key → 降级到
   dev transport**,把邮件正文/链接 `console.log` 到终端(`src/features/email/dev-transport.ts`),
   本地绝不误发。
-- 服务商的选择与「能不能发」的判定都集中在 `src/features/email/provider.ts`(纯函数,node 可测),
-  注册时的邮箱验证开关复用同一套判定,所以切换服务商不需要改第二处。
+- 「有没有 key」的判定集中在 `src/features/email/provider.ts`(纯函数,node 可测),
+  注册时的邮箱验证开关复用同一套判定,所以换服务商不需要改第二处。
 - 发件人取 `EMAIL_FROM`。Flowmails **没有缺省**(见下)。
 - 正文由 `renderEmail`(`templates.ts`)渲染:根据 `locale` 从 i18n 字典 `dict.email` 取
   标题/正文/按钮文案,套进一个内联样式的 HTML 骨架,同时产出纯文本版。
@@ -37,7 +36,6 @@ title: "邮件"
 
    ```bash
    # .dev.vars(本地)
-   EMAIL_PROVIDER=flowmails
    EMAIL_FLOWMAILS_APIKEY=fm_…
    EMAIL_FROM=Acme <hi@yourdomain.com>
    ```
@@ -46,7 +44,6 @@ title: "邮件"
    # 生产
    npx wrangler secret put EMAIL_FLOWMAILS_APIKEY --env production
    npx wrangler secret put EMAIL_FROM --env production
-   # EMAIL_PROVIDER 不是机密,写进 wrangler.jsonc 的 env.production.vars
    ```
 
 3. 代码走官方 SDK [`@flowmails/flowmails-sdk`](https://www.npmjs.com/package/@flowmails/flowmails-sdk)
@@ -86,9 +83,9 @@ Flowmails SDK 直接抛类型化错误(`FlowmailsError` 及其子类),我们的 
 
 ## 常见改动
 
-- **加一个服务商**:在 `src/features/email/provider.ts` 的 `EMAIL_PROVIDERS` / `EMAIL_API_KEY_VAR`
-  加一个 id → 在 `email.server.ts` 的 `createTransport` 里接上 → 同步 `env-validate.ts` 的 schema
-  和 `.dev.vars`。
+- **换一个服务商**:在 `src/features/email/provider.ts` 换 key 的环境变量名与判定 →
+  在 `email.server.ts` 实现新的 transport 并让 `createTransport` 用上 → 同步 `env-validate.ts`
+  的 schema 和 `.dev.vars`。
 - **改文案**:编辑 `src/features/i18n/dictionaries/en.ts` 和 `zh.ts` 的 `email` 段
   (两个字典结构必须一致)。
 - **加一种邮件**:在 `SendEmailInput['template']` 加类型 → 在两个字典 `email` 段加对应

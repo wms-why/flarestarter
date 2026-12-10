@@ -81,7 +81,7 @@ BILLING_PROVIDERS=stripe,waffo
 - **Waffo / Creem / Dodo** 覆盖**原始字节**,所以路由必须先 `await request.text()` 再做任何解析。任何「先 parse 再序列化」的写法都会让签名校验假性失败——`webhook-handler.ts` 把这个顺序收敛到一处。
 - **Dodo** 用 Standard Webhooks:HMAC-SHA256 覆盖 `webhook-id.webhook-timestamp.原始 body`,签名头里可能并列多个 `v1,<base64>`(轮换密钥时旧密钥 24h 内仍有效),任意一个匹配即通过;时间戳偏移超过 5 分钟直接拒绝,否则一条泄露的投递可以被无限重放。同一套 header 里的 `webhook-id` 同时就是幂等键。
 - **PayPal** 的 RSA 签名需要 X.509 证书链,而 Workers 没有 `crypto.createVerify`,因此改为把投递转发到 PayPal 官方的 `verify-webhook-signature` 接口由它裁决。**该接口 5xx 时路由回 502**(让 PayPal 重投),签名判定失败回 400——两者混为一谈会静默丢掉真实付款事件。
-- **Stripe** 的路由是唯一一个手写的:赞助和产品计费共用它,验签一次后分流。
+- **Stripe** 也走同一个 `createWebhookHandler('stripe')`:SDK 用 `stripe-signature` 头对原始 body 验签,翻译成领域事件后与其它厂商走同一条路。
 
 ### 归属用户:多数厂商没有可预建的 customer id
 

@@ -3,6 +3,8 @@ import { validateEnv } from './env-validate'
 
 const SECRET = 'x'.repeat(32)
 const ok = { BETTER_AUTH_SECRET: SECRET, BETTER_AUTH_URL: 'https://app.example.com' }
+/** A fully configured mail install: Flowmails key + a sender on its bound domain. */
+const MAIL_OK = { EMAIL_FLOWMAILS_APIKEY: 'fm_x', EMAIL_FROM: 'Support <hi@acme.dev>' }
 
 test('a minimal valid env has no errors or warnings', () => {
   expect(validateEnv(ok)).toEqual({ errors: [], warnings: [] })
@@ -57,14 +59,14 @@ test('a boolean-ish CREDITS_ENABLED is accepted', () => {
 })
 
 test('an unset or blank CREDITS_ENABLED stays silent', () => {
-  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', CREDITS_ENABLED: '' })).toEqual({
+  expect(validateEnv({ ...ok, ...MAIL_OK, CREDITS_ENABLED: '' })).toEqual({
     errors: [],
     warnings: [],
   })
 })
 
 test('a typo in CREDITS_ENABLED fails startup instead of silently hiding the feature', () => {
-  const r = validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', CREDITS_ENABLED: 'flase' })
+  const r = validateEnv({ ...ok, ...MAIL_OK, CREDITS_ENABLED: 'flase' })
   expect(r.errors).toEqual([expect.stringContaining('CREDITS_ENABLED must be true or false')])
 })
 
@@ -76,15 +78,15 @@ test('a boolean-ish AUTH_EMAIL_VERIFY is accepted', () => {
 })
 
 test('an unset or blank AUTH_EMAIL_VERIFY stays silent', () => {
-  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x' })).toEqual({ errors: [], warnings: [] })
-  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', AUTH_EMAIL_VERIFY: '' })).toEqual({
+  expect(validateEnv({ ...ok, ...MAIL_OK })).toEqual({ errors: [], warnings: [] })
+  expect(validateEnv({ ...ok, ...MAIL_OK, AUTH_EMAIL_VERIFY: '' })).toEqual({
     errors: [],
     warnings: [],
   })
 })
 
 test('a typo in AUTH_EMAIL_VERIFY fails startup instead of silently meaning "on"', () => {
-  const r = validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', AUTH_EMAIL_VERIFY: 'flase' })
+  const r = validateEnv({ ...ok, ...MAIL_OK, AUTH_EMAIL_VERIFY: 'flase' })
   expect(r.errors).toEqual([expect.stringContaining('AUTH_EMAIL_VERIFY must be true or false')])
 })
 
@@ -94,57 +96,33 @@ test('AUTH_EMAIL_VERIFY=true with no key warns — the switch cannot force it on
   expect(r.warnings.some((w) => w.includes('AUTH_EMAIL_VERIFY') && w.includes('EMAIL_FLOWMAILS_APIKEY'))).toBe(true)
 })
 
-test('AUTH_EMAIL_VERIFY=false without Resend is exactly what was asked for — no warning', () => {
+test('AUTH_EMAIL_VERIFY=false with no mail key is exactly what was asked for — no warning', () => {
   const r = validateEnv({ ...ok, AUTH_EMAIL_VERIFY: 'false' })
   expect(r).toEqual({ errors: [], warnings: [] })
 })
 
-// ── EMAIL_PROVIDER ──────────────────────────────────────────────────────────
-// A typo here is worse than a typo in a boolean: it would keep delivering mail
-// through a service the operator did not pick, so it fails startup outright.
-const FLOWMAILS_OK = { EMAIL_PROVIDER: 'flowmails', EMAIL_FLOWMAILS_APIKEY: 'fm_x', EMAIL_FROM: 'Support <hi@acme.dev>' }
-
-test('flowmails provider id is accepted, in any casing', () => {
-  expect(validateEnv({ ...ok, ...FLOWMAILS_OK }).errors).toEqual([])
-  expect(validateEnv({ ...ok, ...FLOWMAILS_OK, EMAIL_PROVIDER: ' FlowMails ' }).errors).toEqual([])
+// ── email (Flowmails) ──────────────────────────────────────────────────────
+test('a fully configured Flowmails install is clean', () => {
+  expect(validateEnv({ ...ok, ...MAIL_OK })).toEqual({ errors: [], warnings: [] })
+  expect(validateEnv({ ...ok, ...MAIL_OK, AUTH_EMAIL_VERIFY: 'true' })).toEqual({ errors: [], warnings: [] })
 })
 
-test('a typo in EMAIL_PROVIDER is a hard error, not a silent fallback to resend', () => {
-  const r = validateEnv({ ...ok, EMAIL_PROVIDER: 'flowmail' })
-  expect(r.errors.join()).toContain('EMAIL_PROVIDER must be one of flowmails')
-})
-
-test('a fully configured flowmails install is clean', () => {
-  expect(validateEnv({ ...ok, ...FLOWMAILS_OK })).toEqual({ errors: [], warnings: [] })
-})
-
-test('an explicitly chosen provider with no key warns — every mail degrades to the console', () => {
-  const r = validateEnv({ ...ok, EMAIL_PROVIDER: 'flowmails', EMAIL_FROM: 'hi@acme.dev' })
-  expect(r.errors).toEqual([])
-  expect(r.warnings.some((w) => w.includes('EMAIL_PROVIDER') && w.includes('EMAIL_FLOWMAILS_APIKEY'))).toBe(true)
-})
-
-test('flowmails without EMAIL_FROM warns — its key is bound to one domain, so there is no shared test sender', () => {
-  const r = validateEnv({ ...ok, EMAIL_PROVIDER: 'flowmails', EMAIL_FLOWMAILS_APIKEY: 'fm_x' })
+test('a key without EMAIL_FROM warns — Flowmails has no shared test sender', () => {
+  const r = validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x' })
   expect(r.errors).toEqual([])
   expect(r.warnings.some((w) => w.includes('EMAIL_FROM'))).toBe(true)
   // A garbage sender is the same failure, not a sendable address.
-  expect(validateEnv({ ...ok, EMAIL_PROVIDER: 'flowmails', EMAIL_FLOWMAILS_APIKEY: 'fm_x', EMAIL_FROM: 'Acme' }).warnings
+  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x', EMAIL_FROM: 'Acme' }).warnings
     .some((w) => w.includes('EMAIL_FROM'))).toBe(true)
 })
 
-test('the AUTH_EMAIL_VERIFY warning names the key of the selected provider', () => {
-  const r = validateEnv({ ...ok, AUTH_EMAIL_VERIFY: 'true', EMAIL_PROVIDER: 'flowmails', EMAIL_FROM: 'hi@acme.dev' })
+test('the AUTH_EMAIL_VERIFY warning names the Flowmails key', () => {
+  const r = validateEnv({ ...ok, AUTH_EMAIL_VERIFY: 'true', EMAIL_FROM: 'hi@acme.dev' })
   expect(r.warnings.some((w) => w.includes('AUTH_EMAIL_VERIFY') && w.includes('EMAIL_FLOWMAILS_APIKEY'))).toBe(true)
-  // A Resend key does not satisfy a flowmails deployment.
-  const onlyResend = validateEnv({ ...ok, AUTH_EMAIL_VERIFY: 'true', EMAIL_PROVIDER: 'flowmails', EMAIL_FROM: 'hi@acme.dev' })
-  expect(onlyResend.warnings.some((w) => w.includes('EMAIL_FLOWMAILS_APIKEY'))).toBe(true)
 })
 
-test('an unset EMAIL_PROVIDER stays silent about flowmails even with its key present', () => {
-  // Unset provider defaults to flowmails.
-  expect(validateEnv({ ...ok, EMAIL_FLOWMAILS_APIKEY: 'fm_x' }))
-    .toEqual({ errors: [], warnings: [] })
+test('an unset key stays silent even with EMAIL_FROM present', () => {
+  expect(validateEnv({ ...ok, EMAIL_FROM: 'hi@acme.dev' })).toEqual({ errors: [], warnings: [] })
 })
 
 test('assertEnvOnce keeps throwing on EVERY call while the env is invalid', async () => {

@@ -2,8 +2,7 @@
  * Server-side auth utilities for route loaders and server functions.
  *
  * `requireUser()` returns `{ id, email }` where `id` is the user_id.
- * Business code should pass `id` to `scopeFromUser(id)` from `@/db/scope`
- * and use `ownedBy` / `withOwner` — never hand-write user filters.
+ * Business code filters ownership directly with `eq(table.userId, userId)`.
  */
 import { createServerFn } from '@tanstack/react-start'
 import { redirect } from '@tanstack/react-router'

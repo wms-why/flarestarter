@@ -13,7 +13,7 @@ import { flatten } from './checks'
  *   1. 模板字面量 key（`t(\`storage.${reason}\`)`）——类型上能过，但值域可能漂移；
  *   2. 测试里的 `as TranslationKey` 断言、以及任何绕开类型层的动态 key。
  *
- * key 是点路径；数组叶子（`sponsor.tiers.*.perks[0]`）不是合法 key，`t()` 用不到。
+ * key 是点路径；数组叶子（如 `string[]` 里的 `xx[0]`）不是合法 key，`t()` 用不到。
  */
 
 // vitest 从项目根运行；不要用 import.meta.dirname（在 node 池里指向被转换后的虚拟路径）

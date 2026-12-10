@@ -14,21 +14,12 @@
 import { z } from 'zod'
 import { parseBoolSwitch } from './bool-switch'
 // Pure feature module (no cloudflare:workers) — safe to import here so env rules
-// and the send path agree on one definition of "which key belongs to which provider".
+// and the send path agree on which key decides "we can deliver mail".
 import {
   EMAIL_API_KEY_VAR,
-  EMAIL_PROVIDERS,
-  emailApiKeyFor,
+  emailApiKey,
   parseFromHeader,
-  resolveEmailProviderId,
-  type EmailProviderId,
 } from '@/features/email/provider'
-
-/** Whether a configured `EMAIL_PROVIDER` string names a provider we can ship to. */
-function isEmailProviderId(v: string): v is EmailProviderId {
-  const id = v.trim().toLowerCase()
-  return (EMAIL_PROVIDERS as readonly string[]).includes(id)
-}
 
 /** Wrangler declares unset vars as "" — treat empty/whitespace as absent. */
 const optional = z.preprocess(
@@ -44,9 +35,7 @@ const envSchema = z
       .min(32, 'BETTER_AUTH_SECRET must be at least 32 characters'),
     BETTER_AUTH_URL: z.url({ error: 'BETTER_AUTH_URL must be a valid absolute URL' }),
 
-    RESEND_API_KEY: optional,
-    // 邮件服务商：flowmails。
-    EMAIL_PROVIDER: optional,
+    // 邮件：Flowmails 是唯一通道。EMAIL_FROM 需是该 key 绑定域名下的地址。
     EMAIL_FLOWMAILS_APIKEY: optional,
     EMAIL_FROM: optional,
     // Sign-up 邮箱验证开关，默认 true；"false" 让注册用户直接进后台。
@@ -79,8 +68,6 @@ const envSchema = z
     PAYPAL_WEBHOOK_ID: optional,
     DODO_PAYMENTS_API_KEY: optional,
     DODO_PAYMENTS_WEBHOOK_KEY: optional,
-    // Kill switch for WeChat Pay on sponsorships — see features/sponsor/sponsor.config.ts.
-    STRIPE_WECHAT_PAY_ENABLED: optional,
     ADMIN_EMAILS: optional,
     TURNSTILE_SITE_KEY: optional,
     TURNSTILE_SECRET_KEY: optional,
@@ -214,18 +201,6 @@ const envSchema = z
         message: `RUST_CORE_ENABLED must be true or false (got "${env.RUST_CORE_ENABLED}")`,
       })
     }
-
-    // Same rule for the provider switch, and higher stakes: `EMAIL_PROVIDER=flowmail`
-    // resolving to flowmails would keep delivering verification mail
-    // through a different provider than the operator asked for
-    // key, silently downgrade to the console. Hard-fail instead.
-    if (env.EMAIL_PROVIDER && !isEmailProviderId(env.EMAIL_PROVIDER)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['EMAIL_PROVIDER'],
-        message: `EMAIL_PROVIDER must be one of ${EMAIL_PROVIDERS.join(', ')} (got "${env.EMAIL_PROVIDER}")`,
-      })
-    }
   })
 
 /** Fully-validated env. Required fields are non-optional here. */
@@ -263,39 +238,25 @@ export function validateEnv(
 
   // Asked for email verification but no way to deliver the mail: the switch is
   // then inert and sign-ups go straight through (features/auth/email-verification.ts).
-  // That is a security decision nobody made on purpose — say so at boot. The key
-  // that matters is the one for the *selected* provider, hence the lookup.
-  const emailProvider = resolveEmailProviderId(raw)
-  const emailKeyVar = EMAIL_API_KEY_VAR[emailProvider]
-  if (parseBoolSwitch(raw.AUTH_EMAIL_VERIFY) === true && !emailApiKeyFor(emailProvider, raw)) {
+  // That is a security decision nobody made on purpose — say so at boot.
+  const emailKey = emailApiKey(raw)
+  if (parseBoolSwitch(raw.AUTH_EMAIL_VERIFY) === true && !emailKey) {
     warnings.push(
-      `AUTH_EMAIL_VERIFY is on but ${emailKeyVar} is not set — email verification will stay OFF ` +
+      `AUTH_EMAIL_VERIFY is on but ${EMAIL_API_KEY_VAR} is not set — email verification will stay OFF ` +
         'and verification emails cannot be delivered. Set ' +
-        `${emailKeyVar} (+ EMAIL_FROM) or set AUTH_EMAIL_VERIFY=false if you meant to skip verification.`,
+        `${EMAIL_API_KEY_VAR} (+ EMAIL_FROM) or set AUTH_EMAIL_VERIFY=false if you meant to skip verification.`,
     )
   }
 
-  // An explicitly chosen provider that cannot send is the same silent hole as
-  // above, minus the AUTH_EMAIL_VERIFY hint. Only *explicit* choices are audited:
-  // an unset EMAIL_PROVIDER means "flowmails".
-  if (has('EMAIL_PROVIDER') && isEmailProviderId(raw.EMAIL_PROVIDER!)) {
-    if (!emailApiKeyFor(emailProvider, raw)) {
-      warnings.push(
-        `EMAIL_PROVIDER is "${emailProvider}" but ${emailKeyVar} is not set — every email degrades to ` +
-          'the console capture transport and is never delivered. ' +
-          `Set ${emailKeyVar}.`,
-      )
-    }
-    // Flowmails has no shared test sender: `from` must be a bare address on the
-    // domain the key is bound to (the backend answers 422 `from_domain_mismatch`
-    // otherwise), so an unset/garbled EMAIL_FROM leaves us nothing to send with.
-    if (emailProvider === 'flowmails' && !parseFromHeader(raw.EMAIL_FROM)) {
-      warnings.push(
-        'EMAIL_PROVIDER is "flowmails" but EMAIL_FROM is unset or not an address — Flowmails requires ' +
-          'a from address on the domain your API key is bound to (e.g. "Support <hi@yourdomain.com>"), ' +
-          'so emails degrade to the console capture transport.',
-      )
-    }
+  // Flowmails has no shared test sender: `from` must be a bare address on the
+  // domain the key is bound to (the backend answers 422 `from_domain_mismatch`
+  // otherwise), so an unset/garbled EMAIL_FROM leaves us nothing to send with.
+  if (emailKey && !parseFromHeader(raw.EMAIL_FROM)) {
+    warnings.push(
+      `${EMAIL_API_KEY_VAR} is set but EMAIL_FROM is unset or not an address — Flowmails requires ` +
+        'a from address on the domain your API key is bound to (e.g. "Support <hi@yourdomain.com>"), ' +
+        'so emails degrade to the console capture transport.',
+    )
   }
 
   // A provider the operator explicitly listed, whose secrets are missing, hides
@@ -360,12 +321,11 @@ export async function assertEnvOnce(): Promise<void> {
   // can't be delivered — an account-ownership gap. We degrade per the "missing
   // key → feature off" convention, but never silently on a real deployment.
   // `import.meta.env.PROD` is true for any built worker, false under `pnpm dev`.
-  const deployProvider = resolveEmailProviderId(raw)
-  if (import.meta.env.PROD && !emailApiKeyFor(deployProvider, raw)) {
+  if (import.meta.env.PROD && !emailApiKey(raw)) {
     console.warn(
-      `[env] ⚠️ ${EMAIL_API_KEY_VAR[deployProvider]} is not set in a deployed build (EMAIL_PROVIDER=${deployProvider}) ` +
+      `[env] ⚠️ ${EMAIL_API_KEY_VAR} is not set in a deployed build ` +
         '— email verification is OFF and password-reset emails cannot be delivered. ' +
-        `Set ${EMAIL_API_KEY_VAR[deployProvider]} (+ EMAIL_FROM) for any real production deployment.`,
+        `Set ${EMAIL_API_KEY_VAR} (+ EMAIL_FROM) for any real production deployment.`,
     )
   }
   if (errors.length) {

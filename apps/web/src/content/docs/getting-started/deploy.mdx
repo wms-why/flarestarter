@@ -73,16 +73,15 @@ npx wrangler secret put SENTRY_DSN --env production
 </Callout>
 
 <Callout type="info">
-**想改用 Flowmails 发信?** 三个变量就够:把 `EMAIL_PROVIDER`(公开值,写在 `wrangler.jsonc` 的
-`vars` 里)设成 `flowmails`,再 `npx wrangler secret put EMAIL_FLOWMAILS_APIKEY --env production`,
-并把 `EMAIL_FROM` 设成 **Flowmails 那个 key 所绑定域名下**的地址(可带显示名)。两个服务商的 key
+**发信走 Flowmails。** 两个 secret 就够:`npx wrangler secret put EMAIL_FLOWMAILS_APIKEY --env production`,
+再把 `EMAIL_FROM` 设成 **Flowmails 那个 key 所绑定域名下**的地址(可带显示名)。详见
 [邮件](/docs/features/email)。
 </Callout>
 
 <Callout type="info">
 **想跳过邮箱验证?** 设公开值 `AUTH_EMAIL_VERIFY = "false"`(写在 `wrangler.jsonc` 的
 `vars` 里,不是 secret)。默认 `true`,即注册后须点验证邮件才能进后台;`false` 时 better-auth
-注册即签发 session,用户直接落到 `/app`。注意它**只能关不能开**:留空 `true` 但没配**所选服务商**
+注册即签发 session,用户直接落到 `/app`。注意它**只能关不能开**:留空 `true` 但没配 Flowmails
 的 key 时链接发不出去,验证照样降级为关闭,并打印一条 `[env] AUTH_EMAIL_VERIFY is on
 [认证](/docs/features/auth)。
 </Callout>
@@ -118,8 +117,7 @@ SEO 输出的链接会错(详见 [国际化与 SEO](/docs/features/i18n))。
 `https://<域名>/api/webhooks/stripe`,订阅事件 `customer.subscription.created`、
 `customer.subscription.updated`、`customer.subscription.deleted`、
 `checkout.session.completed`、`checkout.session.async_payment_succeeded`、
-`charge.refunded`、`invoice.payment_failed`(启用赞助墙再加 `invoice.paid`、
-`charge.dispute.created`);创建后把签名密钥(`whsec_…`)用上面的
+`charge.refunded`、`invoice.payment_failed`;创建后把签名密钥(`whsec_…`)用上面的
 `STRIPE_WEBHOOK_SECRET` 命令写入。
 
 **运营后台**:`npx wrangler secret put ADMIN_EMAILS --env production`(逗号分隔的管理员

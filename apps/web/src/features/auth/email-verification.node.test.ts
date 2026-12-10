@@ -45,10 +45,6 @@ test('intent ignores key; only an explicit off withdraws it', () => {
   expect(isEmailVerificationWanted({ AUTH_EMAIL_VERIFY: 'off' })).toBe(false)
 })
 
-test('flowmails selected + its key = verification on', () => {
-  expect(isEmailVerificationEnabled({ EMAIL_PROVIDER: 'flowmails', EMAIL_FLOWMAILS_APIKEY: 'fm_x' })).toBe(true)
-})
-
 test('a half-finished switch cannot deliver, so verification stays off', () => {
-  expect(isEmailVerificationEnabled({ EMAIL_PROVIDER: 'flowmails', EMAIL_FLOWMAILS_APIKEY: '  ' })).toBe(false)
+  expect(isEmailVerificationEnabled({ AUTH_EMAIL_VERIFY: 'true', EMAIL_FLOWMAILS_APIKEY: '  ' })).toBe(false)
 })

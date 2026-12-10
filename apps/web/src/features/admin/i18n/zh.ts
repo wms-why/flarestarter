@@ -39,13 +39,6 @@ export const zh: Dict = {
     rowsPerPage: '每页条数',
     noResults: '未找到用户',
     closeDrawer: '关闭',
-    sponsorsSub: '全部赞助记录，可控制赞助墙展示。',
-    amount: '金额',
-    message: '留言',
-    hide: '隐藏',
-    unhide: '恢复',
-    hiddenBadge: '已隐藏',
-    sponsorsExport: '导出 CSV',
   },
   rust: {
     title: 'Rust 内核',

@@ -23,7 +23,6 @@ const SLICE_NAMESPACES: Record<CopyId, readonly string[]> = {
   billing: ['billing'],
   credits: ['credits'],
   admin: ['admin', 'rust'],
-  sponsor: ['sponsor'],
 }
 
 const CORE_NAMESPACES = new Set(['common', 'chrome', 'errors', 'seo'])
@@ -64,7 +63,7 @@ function resolveImport(from: string, spec: string): string | null {
  * 字面量正则看不见的用法，它们同样让页面需要某个切片：
  *
  *   - key 存在表里再传给 `t()`：`{ title: 'marketing.feature1Title' }`、`LEDGER_KIND_I18N`；
- *   - `useDict()` 的对象读取：`dict.sponsor.tiers…`（以及 `const { sponsor } = dict`）。
+ *   - `useDict()` 的对象读取：`dict.billing.plans…`（以及 `const { billing } = dict`）。
  *
  * 只认**真实存在**的 key：`'credits.purchased'` 这种同名事件名、注释里的
  * `auth.api.listUsers` 都不会把切片要求带偏（注释本来就不在 AST 里）。

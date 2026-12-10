@@ -9,7 +9,7 @@ import { namespaces } from '../src/features/i18n/checks'
  * 命中 `namespace.some.key` 就失败。再核对 `<html lang>` 与 `<title>`：
  * 中文页面的标题必须含中文——这一条专门抓「head 里写死英文」的回归。
  */
-const ROUTES = ['/', '/pricing', '/sponsor', '/login', '/terms', '/privacy']
+const ROUTES = ['/', '/pricing', '/login', '/terms', '/privacy']
 
 /**
  * key 形文本：`namespace.something`，至少两段。

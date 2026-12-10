@@ -6,7 +6,6 @@ import { en as auth } from '@/features/auth/i18n/en'
 import { en as billing } from '@/features/billing/i18n/en'
 import { en as credits } from '@/features/credits/i18n/en'
 import { en as admin } from '@/features/admin/i18n/en'
-import { en as sponsor } from '@/features/sponsor/i18n/en'
 import { en as email } from '@/features/email/i18n/en'
 import type { Widen } from '../widen'
 
@@ -25,7 +24,6 @@ export const en = {
   ...billing,
   ...credits,
   ...admin,
-  ...sponsor,
   ...email,
 } as const
 

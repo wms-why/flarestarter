@@ -90,13 +90,8 @@ description: 了解 FlareStarter 需要配置哪些环境变量以及它们的�
 用于发送登录验证码或营销邮件。详见 [邮件](/docs/features/email)。
 <TypeTable
   type={{
-    EMAIL_PROVIDER: {
-      description: '邮件服务商:flowmails。写错的值会让启动直接报错,不会悄悄回落。',
-      type: 'string',
-      default: 'flowmails',
-    },
     EMAIL_FLOWMAILS_APIKEY: {
-      description: 'Flowmails 控制台签发的 API 密钥(fm_…),仅在 EMAIL_PROVIDER=flowmails 时读取。key 绑定一个域名,EMAIL_FROM 必须落在该域名上,否则发信返回 422 from_domain_mismatch。',
+      description: 'Flowmails 控制台签发的 API 密钥(fm_…)。key 绑定一个域名,EMAIL_FROM 必须落在该域名上,否则发信返回 422 from_domain_mismatch;不配则邮件只打到控制台。',
       type: 'string',
     },
     EMAIL_FROM: {
@@ -104,7 +99,7 @@ description: 了解 FlareStarter 需要配置哪些环境变量以及它们的�
       type: 'string',
     },
     AUTH_EMAIL_VERIFY: {
-      description: '注册时是否强制邮箱验证。留空等同 true:用户须点验证邮件才能进后台。设为 false 则注册完直接进后台(不建议生产环境这么做)。留空/true 时仍需配置所选服务商的 API 密钥,否则链接发不出去,验证会自动降级为关闭。',
+      description: '注册时是否强制邮箱验证。留空等同 true:用户须点验证邮件才能进后台。设为 false 则注册完直接进后台(不建议生产环境这么做)。留空/true 时仍需配置 Flowmails 的 API 密钥,否则链接发不出去,验证会自动降级为关闭。',
       type: 'string',
       default: 'true',
     },

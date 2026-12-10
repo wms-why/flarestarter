@@ -12,8 +12,8 @@
  *     i.e. exactly the "verification off" case under test. (Same reason
  *     `test-helpers.ts` omits the plugin.)
  *   - No mail ever leaves the machine: `sendEmail` reads the real worker env,
- *     where RESEND_API_KEY is unset under the test pool, so it falls back to
- *     the dev transport and logs. The key below only feeds the switch's gate.
+ *     where EMAIL_FLOWMAILS_APIKEY is unset under the test pool, so it falls back
+ *     to the dev transport and logs. The key below only feeds the switch's gate.
  */
 import { test, expect, beforeAll, vi } from 'vitest'
 import { env } from 'cloudflare:test'
@@ -85,8 +85,8 @@ test('AUTH_EMAIL_VERIFY unset (default true): sign-up mails a link and issues no
   expect(mail.sentTo(email)).toHaveLength(1)
 })
 
-test('AUTH_EMAIL_VERIFY=true cannot force verification on without Resend', async () => {
-  // No RESEND_API_KEY → the link would never be delivered, so the switch stays
+test('AUTH_EMAIL_VERIFY=true cannot force verification on without a mail key', async () => {
+  // No EMAIL_FLOWMAILS_APIKEY → the link would never be delivered, so the switch stays
   // inert rather than locking every signup out of the dashboard. The link is
   // still minted, though: that is the local dev workflow (paste the console URL).
   const db = createDb(env.DB)
@@ -103,7 +103,7 @@ test('AUTH_EMAIL_VERIFY=true cannot force verification on without Resend', async
   expect(mail.sentTo(email)).toHaveLength(1)
 })
 
-test('the default with no Resend still prints a verification link to the console', async () => {
+test('the default with no mail key still prints a verification link to the console', async () => {
   // Regression guard: `sendOnSignUp` must track operator intent, not enforcement.
   // Tying it to enforcement would silently delete the documented local-dev flow
   // of copying the link out of the console to verify (auth.mdx).

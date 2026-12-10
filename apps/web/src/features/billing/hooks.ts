@@ -3,7 +3,6 @@ import type { DB } from '@/db/client'
 import { user } from '@/features/auth/auth.schema'
 import { subscription } from './billing.schema'
 import { asPlan } from './plans'
-import { ownedBy, scopeFromUser } from '@/db/scope'
 import type { BillingTransition } from './entitlement'
 
 export interface BillingHookContext {
@@ -49,7 +48,7 @@ export const billingHooks: BillingHooks = {
       const rows = await ctx.db
         .select({ plan: subscription.plan, lifetime: subscription.lifetime })
         .from(subscription)
-        .where(ownedBy(subscription, scopeFromUser(ctx.userId)))
+        .where(eq(subscription.userId, ctx.userId))
       const plan = rows[0]?.lifetime ? 'pro' : (asPlan(rows[0]?.plan ?? 'free') ?? 'free')
 
       // `getCreditAccount` lazily grants the monthly allowance, which would both

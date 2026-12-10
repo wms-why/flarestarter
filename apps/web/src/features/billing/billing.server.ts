@@ -2,7 +2,6 @@ import { and, eq, inArray, notInArray, or } from 'drizzle-orm'
 import type { DB } from '@/db/client'
 import { subscription, processedWebhookEvents } from './billing.schema'
 import { resolveEntitlement, isActivePro, ENTITLING_STATUS_LIST, type DomainEvent, type Entitlement, type BillingTransition } from './entitlement'
-import { scopeFromUser, ownedBy } from '@/db/scope'
 import { rawD1 } from '@/db/raw'
 import type { PaymentProvider } from './payment'
 import { runBillingHooks } from './hooks'
@@ -17,7 +16,7 @@ import { paidPlanIds } from './plans'
 
 /** 读用户 entitlement（经归属缝）。 */
 export async function getEntitlementFor(db: DB, userId: string): Promise<Entitlement> {
-  const rows = await db.select().from(subscription).where(ownedBy(subscription, scopeFromUser(userId)))
+  const rows = await db.select().from(subscription).where(eq(subscription.userId, userId))
   const row = rows[0]
   return resolveEntitlement(row ? { status: row.status, plan: row.plan, currentPeriodEnd: row.currentPeriodEnd, lifetime: row.lifetime, paymentFailedAt: row.paymentFailedAt, provider: row.provider } : null)
 }
@@ -31,7 +30,7 @@ async function findRowForEvent(db: DB, event: DomainEvent) {
   if (event.type === 'ignored') return undefined
   if (event.type === 'credits.purchased') return undefined // no subscription row for a credit buyer
   if (event.userId) {
-    const rows = await db.select().from(subscription).where(ownedBy(subscription, scopeFromUser(event.userId)))
+    const rows = await db.select().from(subscription).where(eq(subscription.userId, event.userId))
     return rows[0]
   }
   if (event.customerId) {
@@ -126,7 +125,7 @@ async function reverseCreditPurchase(
   const accountRows = await db
     .select({ balance: creditAccount.balance })
     .from(creditAccount)
-    .where(ownedBy(creditAccount, scopeFromUser(targetUserId)))
+    .where(eq(creditAccount.userId, targetUserId))
   const balance = accountRows[0]?.balance ?? 0
   const reversed = Math.min(granted, Math.max(0, balance))
 
@@ -405,7 +404,7 @@ export async function startCheckout(
   mode: 'subscription' | 'payment' = 'subscription',
   plan: string = 'pro',
 ): Promise<{ url: string }> {
-  const rows = await db.select().from(subscription).where(ownedBy(subscription, scopeFromUser(user.id)))
+  const rows = await db.select().from(subscription).where(eq(subscription.userId, user.id))
   const existing = rows[0]
   // 已是活跃付费用户 → 拒绝：再开一单会产生第二个并发订阅（双扣费），
   // 换套餐/续费的正途是客户门户或取消后重买。
@@ -478,7 +477,7 @@ export async function startCreditCheckout(
 
   // 只读：复用已有 customer，但绝不写 subscription 行。
   const rows = await db.select({ customerId: subscription.customerId }).from(subscription)
-    .where(ownedBy(subscription, scopeFromUser(user.id)))
+    .where(eq(subscription.userId, user.id))
   const customerId = rows[0]?.customerId ?? null
 
   return provider.createCheckoutSession({
@@ -514,7 +513,7 @@ export async function cancelSubscriptionsForUser(
   cancelSubscription: (subscriptionId: string) => Promise<void>,
   userId: string,
 ): Promise<void> {
-  const rows = await db.select().from(subscription).where(ownedBy(subscription, scopeFromUser(userId)))
+  const rows = await db.select().from(subscription).where(eq(subscription.userId, userId))
   const row = rows[0]
   if (row?.subscriptionId) await cancelSubscription(row.subscriptionId)
 }
@@ -532,7 +531,7 @@ export async function getProviderForUser(
   db: DB,
   userId: string,
 ): Promise<{ ok: true; value: PaymentProvider } | { ok: false; storedProvider: string; reason: string } | null> {
-  const rows = await db.select().from(subscription).where(ownedBy(subscription, scopeFromUser(userId)))
+  const rows = await db.select().from(subscription).where(eq(subscription.userId, userId))
   const row = rows[0]
   if (!row) return null
   const { env } = await import('@/lib/env')
@@ -566,7 +565,7 @@ export async function openPortal(
   if (!provider.supportsPortal) {
     throw new Error(`${provider.displayName} has no billing portal — cancel from the account page instead`)
   }
-  const rows = await db.select().from(subscription).where(ownedBy(subscription, scopeFromUser(userId)))
+  const rows = await db.select().from(subscription).where(eq(subscription.userId, userId))
   const row = rows[0]
   // customer 由谁写上行因厂商而异：Dodo 下单时预建、首条订阅事件回写；Creem
   // 结账时才建，于是 `ensureCustomer` 按邮箱查回来，webhook 再回写一次。两条
@@ -600,7 +599,7 @@ export async function cancelSubscriptionForUser(
   userId: string,
   now: number,
 ): Promise<{ cancelMode: 'immediate' | 'at_period_end' }> {
-  const rows = await db.select().from(subscription).where(ownedBy(subscription, scopeFromUser(userId)))
+  const rows = await db.select().from(subscription).where(eq(subscription.userId, userId))
   const row = rows[0]
   if (!row) throw new Error('No subscription for user')
   if (row.provider !== provider.id) {

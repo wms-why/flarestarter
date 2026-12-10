@@ -28,7 +28,6 @@ export function Footer({ theme }: { theme: 'light' | 'dark' }) {
         <FooterCol title={t('chrome.footerProduct')}>
           <Link className="foot-link" to="/{-$locale}" hash="features">{t('chrome.navFeatures')}</Link>
           <Link className="foot-link" to="/{-$locale}/pricing">{t('chrome.footerPricing')}</Link>
-          <Link className="foot-link" to="/{-$locale}/sponsor">{t('chrome.footerSponsor')}</Link>
           <a className="foot-link" href="/docs">{t('chrome.footerDocs')}</a>
         </FooterCol>
 

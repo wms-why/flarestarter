@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, getRouteApi } from '@tanstack/react-router'
-import { Home, Sparkles, Settings, Gauge, Users, Menu, PanelLeftClose, PanelLeftOpen, Heart, Coins, Server } from 'lucide-react'
+import { Home, Sparkles, Settings, Gauge, Users, Menu, PanelLeftClose, PanelLeftOpen, Coins, Server } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
 import { Badge } from '@/components/ui/badge'
 import { ThemeToggle } from '@/features/theme/theme-toggle'
@@ -104,10 +104,6 @@ export function AppShell({
             <Link to="/{-$locale}/admin/users" activeProps={{}} className={item(active === 'admin-users')} title={t('chrome.adminUsers')}>
               <Users size={18} className="shrink-0" />
               {label(t('chrome.adminUsers'))}
-            </Link>
-            <Link to="/{-$locale}/admin/sponsors" activeProps={{}} className={item(active === 'admin-sponsors')} title={t('chrome.adminSponsors')}>
-              <Heart size={18} className="shrink-0" />
-              {label(t('chrome.adminSponsors'))}
             </Link>
             {creditsEnabled && (
               <Link to="/{-$locale}/admin/credits" activeProps={{}} className={item(active === 'admin-credits')} title={t('chrome.adminCredits')}>

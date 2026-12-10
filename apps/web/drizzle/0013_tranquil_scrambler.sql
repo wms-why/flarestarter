@@ -1,1 +1,0 @@
-ALTER TABLE `subscription` ADD `lifetime_payment_intent_id` text;

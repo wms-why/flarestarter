@@ -6,9 +6,8 @@
  *   1. the operator's intent — `AUTH_EMAIL_VERIFY` (default ON; set it to
  *      `false` and sign-up hands back a session, so the user lands in /app
  *      with no round trip through their inbox);
- *   2. the ability to deliver the link — an API key for the *selected*
- *      provider (`EMAIL_PROVIDER`). Without it the mail
- *      only reaches the dev log, so enforcing verification would lock every
+ *   2. the ability to deliver the link — the Flowmails API key. Without it the
+ *      mail only reaches the dev log, so enforcing verification would lock every
  *      signup out permanently. That stays off, per the repo-wide
  *      "missing key → feature off" rule (see AGENTS.md).
  *
@@ -20,9 +19,8 @@
  * than an unverified one.
  *
  * The deliverability question is *not* re-implemented here: `hasEmailDelivery`
- * (features/email/provider.ts) is the single place that knows which key belongs
- * to which provider, so switching `EMAIL_PROVIDER=flowmails` moves this gate
- * to `EMAIL_FLOWMAILS_APIKEY` without touching this file.
+ * (features/email/provider.ts) is the single place that decides whether a
+ * sendable key exists.
  *
  * Intent and enforcement stay separate functions on purpose. "Wanted" drives
  * `sendOnSignUp`, so a local dev without a mail key still mints the link and
@@ -38,8 +36,7 @@ import { hasEmailDelivery, type EmailEnv } from '@/features/email/provider'
 export interface EmailVerificationEnv extends EmailEnv {
   /** Operator switch. Unset/blank = ON. `false`/`0`/`off`/`no` = OFF. */
   AUTH_EMAIL_VERIFY?: string
-  /** Without a key for the selected provider the mail is never actually delivered. */
-  RESEND_API_KEY?: string
+  /** Without the Flowmails key the mail is never actually delivered. */
   EMAIL_FLOWMAILS_APIKEY?: string
 }
 
