@@ -118,7 +118,6 @@ test('顶层 namespace 与切片归属一致', () => {
     'app',
     'auth',
     'billing',
-    'changelog',
     'chrome',
     'common',
     'credits',

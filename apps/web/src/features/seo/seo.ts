@@ -1,6 +1,6 @@
 import { locales, defaultLocale, localizePath, LOCALE_META, type Locale } from '@/features/i18n/locale'
 
-const PUBLIC_PATHS = ['/', '/pricing', '/changelog', '/sponsor'] as const
+const PUBLIC_PATHS = ['/', '/pricing', '/sponsor'] as const
 
 export function buildRobots(origin: string): string {
   return [

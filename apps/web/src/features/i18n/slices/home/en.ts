@@ -14,7 +14,7 @@ export const en = {
     feature2Body: 'D1 for your database and KV for sessions and cache — provisioned and bound out of the box.',
     feature2Metric: 'D1 · KV',
     feature3Title: 'Yours to own',
-    feature3Body: 'Apache 2.0 licensed. One command scaffolds the whole stack onto your own Cloudflare account.',
+    feature3Body: 'One command scaffolds the whole stack onto your own Cloudflare account.',
     feature3Metric: '1 command',
     ctaTitle: 'Ready to ship on Cloudflare?',
     ctaBody: 'Clone the repo and deploy to Workers in minutes — no infra to manage.',

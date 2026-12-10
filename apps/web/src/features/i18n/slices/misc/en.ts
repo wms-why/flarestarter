@@ -1,10 +1,6 @@
 import type { Widen } from '@/features/i18n/widen'
 
 export const en = {
-  changelog: {
-    title: 'Changelog',
-    subtitle: 'Product updates and improvements.',
-  },
   legal: {
     termsTitle: 'Terms of Service',
     privacyTitle: 'Privacy Policy',

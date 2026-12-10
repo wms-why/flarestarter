@@ -14,7 +14,7 @@ export const zh: Dict = {
     feature2Body: 'D1 做数据库、KV 管会话与缓存——已预置并绑定，开箱即用。',
     feature2Metric: 'D1 · KV',
     feature3Title: '完全属于你',
-    feature3Body: 'Apache 2.0 许可。一条命令即可把整套栈部署到你自己的 Cloudflare 账户。',
+    feature3Body: '一条命令即可把整套栈部署到你自己的 Cloudflare 账户。',
     feature3Metric: '一条命令',
     ctaTitle: '准备好部署到 Cloudflare 了吗？',
     ctaBody: '克隆仓库，几分钟即可部署到 Workers，无需管理任何基础设施。',

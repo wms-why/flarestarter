@@ -28,7 +28,6 @@ export function Footer({ theme }: { theme: 'light' | 'dark' }) {
         <FooterCol title={t('chrome.footerProduct')}>
           <Link className="foot-link" to="/{-$locale}" hash="features">{t('chrome.navFeatures')}</Link>
           <Link className="foot-link" to="/{-$locale}/pricing">{t('chrome.footerPricing')}</Link>
-          <Link className="foot-link" to="/{-$locale}/changelog">{t('chrome.footerChangelog')}</Link>
           <Link className="foot-link" to="/{-$locale}/sponsor">{t('chrome.footerSponsor')}</Link>
           <a className="foot-link" href="/docs">{t('chrome.footerDocs')}</a>
         </FooterCol>
@@ -45,10 +44,6 @@ export function Footer({ theme }: { theme: 'light' | 'dark' }) {
         <FooterCol title={t('chrome.footerLegal')}>
           <Link className="foot-link" to="/{-$locale}/terms">{t('chrome.footerTerms')}</Link>
           <Link className="foot-link" to="/{-$locale}/privacy">{t('chrome.footerPrivacy')}</Link>
-          {/* LICENSE 链接是相对仓库的，没有仓库 URL 时一起隐藏，否则就是死链 */}
-          {GITHUB_URL && (
-            <a className="foot-link" href={`${GITHUB_URL}/blob/main/LICENSE`}>{t('chrome.footerLicense')}</a>
-          )}
         </FooterCol>
       </div>
 
