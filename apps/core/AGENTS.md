@@ -18,10 +18,17 @@ workspace is one release unit, outside Cloudflare Workers. It lives under `apps/
 ## Configuration
 
 - **One file per environment, chosen by `CORE_ENV`.** `config.dev.toml` for
-  `dev` (the default), `config.prod.toml` for `production`; `--config` /
-  `CORE_CONFIG` override the lookup. The names are what keep a stray `cargo run`
-  off the production database, so never add a shared `config.toml` fallback in
-  new code — the legacy name is accepted only so older deployments keep booting.
+  `dev` (the default), `config.prod.toml` for `prod` — and `production` is an
+  accepted alias for `prod`, because that is how the systemd unit spells it.
+  `--config` / `CORE_CONFIG` override the lookup. The names are what keep a stray
+  `cargo run` off the production database, so never add a shared `config.toml`
+  fallback in new code — the legacy name is accepted only so older deployments
+  keep booting.
+- **The lookup searches several directories on purpose.** `.` (cwd = the crate,
+  `cargo run` there), `flarestarter-core/` (cwd = `apps/core`, which is what
+  `pnpm dev:core` does), `apps/core/flarestarter-core/` (cwd = repo root), then
+  `/etc/flarestarter-core`. Adding a documented run method means adding its
+  directory here, or the config "does not exist" from exactly that one shell.
 - **One template is committed: `config.dev.example.toml`.** It documents every
   key, `[r2]` included (commented out). Production copies it to `config.prod.toml`
   and swaps in remote Turso + R2. The real `config.dev.toml` / `config.prod.toml`

@@ -16,9 +16,10 @@
  *     to the dev transport and logs. The key below only feeds the switch's gate.
  */
 import { test, expect, beforeAll, vi } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { createDb } from '@/db/client'
-import { applyAuthSchema, extractCookie } from './test-helpers'
+import { extractCookie } from './test-helpers'
 
 vi.mock('better-auth/tanstack-start', () => ({
   tanstackStartCookies: () => ({ id: 'tanstack-start-cookies' }),
@@ -45,7 +46,7 @@ function captureVerificationMail() {
 }
 
 beforeAll(async () => {
-  await applyAuthSchema(env.DB)
+  await applyMigrations(env.DB)
 })
 
 test('AUTH_EMAIL_VERIFY=false: sign-up issues a session and mails nothing', async () => {

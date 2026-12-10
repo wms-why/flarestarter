@@ -38,7 +38,7 @@ title: "可观测性:分析与错误上报"
   路由,所以关掉自动上报(`send_page_view: false`),由应用自己发,避免首个页面被统计两次。
 - **CSP**:开启后自动放行 `www.googletagmanager.com`(脚本)与
   `*.google-analytics.com` / `*.google.com` / `analytics.google.com`(上报),清单见
-  `src/features/analytics/csp-hosts.ts`(依据 [Google 官方 CSP 指南](https://developers.google.com/tag-platform/security/guides/csp))。
+  `src/lib/csp-hosts.ts`(依据 [Google 官方 CSP 指南](https://developers.google.com/tag-platform/security/guides/csp))。
 
 ### 范围与限制(诚实说明)
 

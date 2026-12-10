@@ -1,5 +1,21 @@
-/** FlareStarter wordmark — 4-point spark mark + "Flare" (bold) + "Starter" (58%). `compact` renders the mark only. */
+import { APP_NAME } from '@/lib/brand'
+
+/**
+ * 品牌字标 —— 由 `APP_NAME` 驱动（见 `lib/brand.ts`），不写死任何产品名。
+ *
+ * 两段式的视觉（`Flare` 粗体 + `Starter` 58% 透明度）不是硬编码字面量，而是
+ * 对名字本身的一次拆分：`FlareStarter` 这种 PascalCase 名字按第一个大写字母
+ * 边界切成两段，第二段弱化；拆不开（`Acme`、`acme`、`Acme App` 只有一个大写
+ * 起头）就整名一起渲染，绝不丢字。
+ */
+function brandSegments(name: string): [string] | [string, string] {
+  const match = name.match(/^([A-Z][a-z0-9]*)([A-Z].*)$/)
+  return match ? [match[1], match[2]] : [name]
+}
+
 export function Logo({ size = 18, compact = false }: { size?: number; compact?: boolean }) {
+  const [lead, rest] = brandSegments(APP_NAME)
+
   return (
     <span
       className="inline-flex items-center gap-[9px] font-display font-semibold tracking-[-0.3px] text-foreground"
@@ -20,7 +36,8 @@ export function Logo({ size = 18, compact = false }: { size?: number; compact?: 
       </span>
       {!compact && (
         <span>
-          Flare<span className="font-medium opacity-[0.58]">Starter</span>
+          {lead}
+          {rest && <span className="font-medium opacity-[0.58]">{rest}</span>}
         </span>
       )}
     </span>

@@ -76,13 +76,16 @@ export interface RustQueueStats {
 }
 
 export interface RustHealth {
-  status: 'ok'
+  /** `degraded` when the database probe failed — the body then also says `database: 'error'`. */
+  status: 'ok' | 'degraded'
   version: string
   uptime_seconds: number
   /** `ok` when the database answered `SELECT 1`; the object store is not probed. */
-  database: 'ok'
-  /** True when `[r2]` is configured — object endpoints 501 otherwise. */
+  database: 'ok' | 'error'
+  /** False when `[r2]` is configured off — the object endpoints answer 501. */
   object_store: boolean
+  /** Handler kinds this instance accepts; an enqueue for anything else is 400. */
+  job_kinds: string[]
 }
 
 export interface RustObjectMeta {
@@ -110,6 +113,14 @@ export function rustHealth(env: RustClientEnv, timeoutMs?: number): Promise<Rust
   return callRustCore<RustHealth>(env, { path: '/healthz', timeoutMs })
 }
 
+/**
+ * `GET /version` — just the build version, for a cheap liveness/identity check
+ * that does not touch the database (`/healthz` probes it).
+ */
+export function rustVersion(env: RustClientEnv, timeoutMs?: number): Promise<{ version: string }> {
+  return callRustCore<{ version: string }>(env, { path: '/version', timeoutMs })
+}
+
 /** `POST /api/v1/jobs` */
 export function enqueueJob(
   env: RustClientEnv,
@@ -118,11 +129,17 @@ export function enqueueJob(
   return callRustCore(env, { method: 'POST', path: '/api/v1/jobs', body: input })
 }
 
-/** `GET /api/v1/jobs/{id}` — includes the attempt log. */
+/**
+ * `GET /api/v1/jobs/{id}` — includes the attempt log.
+ *
+ * The Rust side is `#[serde(flatten)]`-ed (`JobView`), so `attempt_log` sits
+ * **beside** the job fields — there is no `{ job: … }` wrapper. Typing it as one
+ * would make every `job.id` read `undefined` while the request still succeeds.
+ */
 export function getJob(
   env: RustClientEnv,
   id: string,
-): Promise<{ job: RustJobWithAttempts }> {
+): Promise<RustJobWithAttempts> {
   return callRustCore(env, { path: `/api/v1/jobs/${encodeURIComponent(id)}` })
 }
 
@@ -146,7 +163,7 @@ export function jobStats(env: RustClientEnv): Promise<RustQueueStats> {
 export function requeueJob(
   env: RustClientEnv,
   id: string,
-): Promise<{ job: RustJobWithAttempts }> {
+): Promise<RustJobWithAttempts> {
   return callRustCore(env, {
     method: 'POST',
     path: `/api/v1/jobs/${encodeURIComponent(id)}/requeue`,

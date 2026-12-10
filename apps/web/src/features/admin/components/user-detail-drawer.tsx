@@ -56,7 +56,11 @@ export function UserDetailDrawer({ row, open, onOpenChange, currentUserId, onCha
         return
       }
       toast.success(ok)
-      after ? after() : (onChanged(), onOpenChange(false))
+      if (after) after()
+      else {
+        onChanged()
+        onOpenChange(false)
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Error')
     } finally {

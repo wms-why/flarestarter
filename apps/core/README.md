@@ -39,7 +39,7 @@ From the repository root (wrappers):
 ```bash
 pnpm core:lint     # fmt --check + clippy -D warnings
 pnpm core:test     # cargo test
-pnpm dev:core      # run the core locally against ./flarestarter-core/config.dev.toml
+pnpm dev:core      # run the core locally; finds apps/core/flarestarter-core/config.dev.toml
 pnpm core:build    # release build
 pnpm core:secret   # print a fresh HMAC shared secret
 pnpm core:migrate  # apply migrations and exit

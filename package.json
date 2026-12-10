@@ -17,6 +17,7 @@
     "lint": "pnpm --filter @flarestarter/web lint",
     "budget": "pnpm --filter @flarestarter/web budget",
     "check": "pnpm --filter @flarestarter/web check",
+    "check:all": "pnpm check && pnpm build && pnpm budget && pnpm core:lint && pnpm core:test",
     "cf-typegen": "pnpm --filter @flarestarter/web cf-typegen",
     "db:generate": "pnpm --filter @flarestarter/web db:generate",
     "db:migrate:local": "pnpm --filter @flarestarter/web db:migrate:local",

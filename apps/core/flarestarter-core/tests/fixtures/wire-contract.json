@@ -1,0 +1,180 @@
+{
+  "$comment": [
+    "Canonical wire payloads for the Worker <-> Rust core contract (v1).",
+    "",
+    "Both sides read THIS file, so a field renamed, retyped or dropped on one side",
+    "fails the other side's tests instead of failing in production:",
+    "  - Rust:  apps/core/flarestarter-core/tests/wire_contract.rs serialises the real",
+    "           structs (HealthBody, EnqueueResponse, JobView, QueueStats, ObjectMeta,",
+    "           ListJobsResponse, ListObjectsResponse, AppError responses) and",
+    "           asserts the JSON matches the payload below.",
+    "  - TS:    apps/web/src/features/rust/contract.node.test.ts validates the same",
+    "           payloads against Zod schemas that mirror src/features/rust/api.ts,",
+    "           and pins the client's HTTP error mapping (501 / 408 / healthz 503).",
+    "",
+    "Timestamps are RFC 3339, UTC, and deliberately whole seconds: chrono omits the",
+    "fractional part when it is zero, so this is the form both sides must accept.",
+    "Changing a payload here is a contract change: edit both sides in the same commit."
+  ],
+  "version": {
+    "version": "0.1.0"
+  },
+  "health_ok": {
+    "status": "ok",
+    "version": "0.1.0",
+    "uptime_seconds": 42,
+    "database": "ok",
+    "object_store": true,
+    "job_kinds": [
+      "echo",
+      "noop"
+    ]
+  },
+  "health_degraded": {
+    "status": "degraded",
+    "version": "0.1.0",
+    "uptime_seconds": 42,
+    "database": "error",
+    "object_store": false,
+    "job_kinds": [
+      "echo",
+      "noop"
+    ]
+  },
+  "job": {
+    "id": "job_01h8z9",
+    "kind": "echo",
+    "reference": "order-42",
+    "status": "succeeded",
+    "attempts": 1,
+    "max_attempts": 5,
+    "payload": {
+      "hello": "world",
+      "n": 1
+    },
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:05Z",
+    "next_attempt_at": "2024-01-01T00:00:00Z",
+    "lease_expires_at": null,
+    "last_error": null,
+    "error_code": null,
+    "finished_at": "2024-01-01T00:00:05Z"
+  },
+  "enqueue_response": {
+    "job": {
+      "id": "job_01h8z9",
+      "kind": "echo",
+      "reference": "order-42",
+      "status": "succeeded",
+      "attempts": 1,
+      "max_attempts": 5,
+      "payload": {
+        "hello": "world",
+        "n": 1
+      },
+      "created_at": "2024-01-01T00:00:00Z",
+      "updated_at": "2024-01-01T00:00:05Z",
+      "next_attempt_at": "2024-01-01T00:00:00Z",
+      "lease_expires_at": null,
+      "last_error": null,
+      "error_code": null,
+      "finished_at": "2024-01-01T00:00:05Z"
+    },
+    "duplicate": false
+  },
+  "job_view": {
+    "id": "job_01h8z9",
+    "kind": "echo",
+    "reference": "order-42",
+    "status": "succeeded",
+    "attempts": 1,
+    "max_attempts": 5,
+    "payload": {
+      "hello": "world",
+      "n": 1
+    },
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:05Z",
+    "next_attempt_at": "2024-01-01T00:00:00Z",
+    "lease_expires_at": null,
+    "last_error": null,
+    "error_code": null,
+    "finished_at": "2024-01-01T00:00:05Z",
+    "attempt_log": [
+      {
+        "id": "att_01h8z9",
+        "job_id": "job_01h8z9",
+        "attempt": 1,
+        "started_at": "2024-01-01T00:00:01Z",
+        "finished_at": "2024-01-01T00:00:05Z",
+        "outcome": "succeeded",
+        "detail": null
+      }
+    ]
+  },
+  "list_jobs_response": {
+    "jobs": [
+      {
+        "id": "job_01h8z9",
+        "kind": "echo",
+        "reference": "order-42",
+        "status": "succeeded",
+        "attempts": 1,
+        "max_attempts": 5,
+        "payload": {
+          "hello": "world",
+          "n": 1
+        },
+        "created_at": "2024-01-01T00:00:00Z",
+        "updated_at": "2024-01-01T00:00:05Z",
+        "next_attempt_at": "2024-01-01T00:00:00Z",
+        "lease_expires_at": null,
+        "last_error": null,
+        "error_code": null,
+        "finished_at": "2024-01-01T00:00:05Z"
+      }
+    ]
+  },
+  "queue_stats": {
+    "pending": 3,
+    "sending": 1,
+    "succeeded": 12,
+    "failed": 2
+  },
+  "object_meta": {
+    "key": "avatars/u1.png",
+    "content_type": "image/png",
+    "size": 2048,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "created_at": "2024-01-01T00:00:00Z",
+    "url": "https://cdn.example.com/avatars/u1.png"
+  },
+  "list_objects_response": {
+    "objects": [
+      {
+        "key": "avatars/u1.png",
+        "content_type": "image/png",
+        "size": 2048,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "created_at": "2024-01-01T00:00:00Z",
+        "url": "https://cdn.example.com/avatars/u1.png"
+      }
+    ]
+  },
+  "error_envelope": {
+    "error": {
+      "code": "not_implemented",
+      "message": "object store is not configured"
+    }
+  },
+  "error_codes": [
+    "conflict",
+    "internal_error",
+    "invalid_request",
+    "not_found",
+    "not_implemented",
+    "payload_too_large",
+    "storage_unavailable",
+    "unauthorized"
+  ]
+}

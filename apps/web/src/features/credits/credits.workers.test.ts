@@ -12,22 +12,16 @@
  *  8. grantCredits upgrade delta is applied once
  */
 import { describe, test, expect, beforeAll } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 import { createDb } from '@/db/client'
 import { creditAccount, creditLedger } from './credits.schema'
-import {
-  getCreditAccount,
-  grantCredits,
-  consumeCredits,
-  consumeIdempotencyKey,
-  listLedger,
-  reconcileAccount,
-} from './credits.server'
-import { applyCreditsSchema, seedUser, seedCreditUser } from './test-helpers'
+import { getCreditAccount, grantCredits, consumeCredits, consumeIdempotencyKey, listLedger, reconcileAccount } from './credits.server'
+import { seedUser, seedCreditUser } from './test-helpers'
 
 beforeAll(async () => {
-  await applyCreditsSchema(env.DB)
+  await applyMigrations(env.DB)
 })
 
 const HOUR = 3_600_000

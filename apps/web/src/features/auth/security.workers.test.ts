@@ -7,20 +7,17 @@
  *  2. Turnstile captcha blocks requests with no x-captcha-response token.
  */
 import { test, expect, beforeAll } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { captcha } from 'better-auth/plugins'
 import { createDb } from '@/db/client'
 import * as schema from './auth.schema'
-import { applyAuthSchema } from './test-helpers'
+
 
 beforeAll(async () => {
-  await applyAuthSchema(env.DB)
-  // rateLimit table (storage: 'database') — mirrors migration 0005.
-  await env.DB.prepare(
-    'CREATE TABLE IF NOT EXISTS "rateLimit" ("id" TEXT PRIMARY KEY NOT NULL, "key" TEXT, "count" INTEGER, "last_request" INTEGER)',
-  ).run()
+  await applyMigrations(env.DB)
 })
 
 function buildAuth(extra: Record<string, unknown>) {

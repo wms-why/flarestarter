@@ -9,12 +9,13 @@
  *  5. stats        — seed users/sessions/subscriptions → getAdminStats counts match
  */
 import { describe, test, expect, beforeAll } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 import { createDb } from '@/db/client'
 import { user as userTable, session as sessionTable } from '@/features/auth/auth.schema'
-import { applyAuthSchema, createTestAuth, extractToken, extractCookie } from '@/features/auth/test-helpers'
-import { applyCreditsSchema } from '@/features/credits/test-helpers'
+import { createTestAuth, extractToken, extractCookie } from '@/features/auth/test-helpers'
+
 import { getAdminStats } from './getAdminStats'
 
 // ---------------------------------------------------------------------------
@@ -26,27 +27,7 @@ const TEST_ADMIN_EMAILS = 'admin@test.com'
 // Schema bootstrap — runs once before all tests
 // ---------------------------------------------------------------------------
 beforeAll(async () => {
-  await applyAuthSchema(env.DB)
-  // Credit tables (for the credits section of the admin stats view)
-  await applyCreditsSchema(env.DB)
-  // Billing subscription table (for intent 5 stats)
-  await env.DB.prepare(
-    `CREATE TABLE IF NOT EXISTS "subscription" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "user_id" TEXT NOT NULL UNIQUE,
-      "provider" TEXT NOT NULL DEFAULT 'stripe',
-      "customer_id" TEXT NOT NULL,
-      "subscription_id" TEXT,
-      "status" TEXT NOT NULL DEFAULT 'none',
-      "plan" TEXT NOT NULL DEFAULT 'free',
-      "price_id" TEXT,
-      "current_period_end" INTEGER,
-      "cancel_at_period_end" INTEGER NOT NULL DEFAULT 0,
-      "created_at" INTEGER NOT NULL,
-      "updated_at" INTEGER NOT NULL,
-      FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE CASCADE
-    )`,
-  ).run()
+  await applyMigrations(env.DB)
 })
 
 // ---------------------------------------------------------------------------

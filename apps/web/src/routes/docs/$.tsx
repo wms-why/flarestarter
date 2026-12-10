@@ -64,7 +64,10 @@ const serverLoader = createServerFn({ method: 'GET' })
   })
 
 const clientLoader = browserCollections.docs.createClientLoader({
-  component({ toc, frontmatter, default: MDX }, props: { markdownUrl: string }) {
+  // 写成 PascalCase 函数表达式而不是 `component(…) {}` 方法简写：这个函数真的
+  // 会调 hook（`useMDXComponents`），而方法简写没有名字，react-hooks 认不出
+  // 它是组件。命名成 `DocsContent` 之后规则能正确判定。
+  component: function DocsContent({ toc, frontmatter, default: MDX }, props: { markdownUrl: string }) {
     return (
       <DocsPage toc={toc}>
         <DocsTitle>{frontmatter.title}</DocsTitle>

@@ -9,7 +9,7 @@ import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
 
-import { GA_CONNECT_HOSTS, GA_SCRIPT_HOSTS } from './src/features/analytics/csp-hosts'
+import { GA_CONNECT_HOSTS, GA_SCRIPT_HOSTS } from './src/lib/csp-hosts'
 import { envModeFor } from './src/lib/env-file'
 
 /**

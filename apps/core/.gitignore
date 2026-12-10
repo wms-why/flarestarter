@@ -5,3 +5,9 @@
 /flarestarter-core/config.*.toml
 !/flarestarter-core/config.*.example.toml
 /flarestarter-core/data
+
+# 同一条规则的另一半：`CORE_ENV` 拼出来的名字在任何层级都不入库，模板除外。
+/config.*.toml
+!/config.*.example.toml
+/config.toml
+/flarestarter-core/config.toml

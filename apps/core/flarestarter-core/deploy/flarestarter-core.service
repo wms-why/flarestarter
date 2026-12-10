@@ -14,7 +14,8 @@ ExecStart=/usr/local/bin/flarestarter-core serve
 Environment=RUST_LOG=info
 # Resolves /etc/flarestarter-core/config.prod.toml. Spelled out so
 # `systemctl cat` shows which environment is running; `CORE_CONFIG=<path>`
-# would override the whole lookup instead.
+# would override the whole lookup instead. `production` is an accepted alias for
+# `prod` (config.rs normalises it), so the unit and the file name stay legible.
 Environment=CORE_ENV=production
 WorkingDirectory=/var/lib/flarestarter-core
 

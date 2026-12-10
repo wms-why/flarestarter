@@ -10,22 +10,18 @@
  *  6. session stable across multiple getSession calls
  */
 import { test, expect, beforeAll } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { createDb } from '@/db/client'
 import { user as userTable, session as sessionTable, account as accountTable } from '@/features/auth/auth.schema'
 import { eq } from 'drizzle-orm'
-import {
-  applyAuthSchema,
-  createTestAuth,
-  extractToken,
-  extractCookie,
-} from './test-helpers'
+import { createTestAuth, extractToken, extractCookie } from './test-helpers'
 
 // ---------------------------------------------------------------------------
 // Setup: create all tables once before the suite
 // ---------------------------------------------------------------------------
 beforeAll(async () => {
-  await applyAuthSchema(env.DB)
+  await applyMigrations(env.DB)
 })
 
 // ---------------------------------------------------------------------------

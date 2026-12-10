@@ -12,6 +12,7 @@
  *  7. Lifetime purchase: purchase.completed grants permanent Pro; refund revokes; subscription events never touch a lifetime row
  */
 import { describe, test, expect, beforeAll } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 import { createDb, type DB } from '@/db/client'
@@ -19,13 +20,13 @@ import { subscription, processedWebhookEvents } from './billing.schema'
 import { handleWebhook, applyDomainEvent, getEntitlementFor, cancelSubscriptionsForUser, cancelSubscriptionForUser, startCheckout } from './billing.server'
 import type { PaymentProvider } from './payment'
 import type { DomainEvent } from './entitlement'
-import { applyBillingSchema, seedUserAndSubscription } from './test-helpers'
+import { seedUserAndSubscription } from './test-helpers'
 
 // ---------------------------------------------------------------------------
 // Schema bootstrap — runs once before any test in this file
 // ---------------------------------------------------------------------------
 beforeAll(async () => {
-  await applyBillingSchema(env.DB)
+  await applyMigrations(env.DB)
 })
 
 // ---------------------------------------------------------------------------

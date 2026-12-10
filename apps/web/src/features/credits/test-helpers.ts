@@ -1,96 +1,16 @@
 /**
  * Test helpers for credits workers integration tests.
  *
- * Provides:
- * - applyCreditsSchema: creates user, credit_account, credit_ledger tables
- *   in the test D1 (idempotent via IF NOT EXISTS). Mirrors the generated
- *   migration for the credits slice.
- * - seedUser: inserts a bare user row.
- * - seedCreditUser: inserts a user row + a credit_account row.
+ * Schema is NOT here: every workers test bootstraps from the real migrations
+ * with `applyMigrations(env.DB)` (`src/db/test-db.ts`). Hand-written DDL drifted,
+ * so `src/architecture.node.test.ts` forbids it.
+ *
+ * Provides `seedUser` (a bare user row) and `seedCreditUser` (user +
+ * credit_account).
  */
 import type { DB } from '@/db/client'
 import { rawD1 } from '@/db/raw'
 import { creditAccount, creditLedger } from './credits.schema'
-
-// ---------------------------------------------------------------------------
-// Schema bootstrap
-// ---------------------------------------------------------------------------
-export async function applyCreditsSchema(d1: D1Database): Promise<void> {
-  const stmts = [
-    // user table (needed so the credit tables' FKs resolve)
-    `CREATE TABLE IF NOT EXISTS "user" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "name" TEXT NOT NULL,
-      "email" TEXT NOT NULL UNIQUE,
-      "email_verified" INTEGER DEFAULT 0 NOT NULL,
-      "image" TEXT,
-      "created_at" INTEGER DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-      "updated_at" INTEGER DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-      "role" TEXT,
-      "banned" INTEGER DEFAULT false,
-      "ban_reason" TEXT,
-      "ban_expires" INTEGER
-    )`,
-
-    // subscription table (the lazy plan lookup in getCreditAccount reads it via
-    // getEntitlementFor; mirror the billing schema so the credits tests are
-    // self-contained).
-    `CREATE TABLE IF NOT EXISTS "subscription" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "user_id" TEXT NOT NULL UNIQUE,
-      "provider" TEXT NOT NULL DEFAULT 'stripe',
-      "customer_id" TEXT,
-      "subscription_id" TEXT,
-      "status" TEXT NOT NULL DEFAULT 'none',
-      "plan" TEXT NOT NULL DEFAULT 'free',
-      "price_id" TEXT,
-      "current_period_end" INTEGER,
-      "cancel_at_period_end" INTEGER NOT NULL DEFAULT 0,
-      "lifetime" INTEGER NOT NULL DEFAULT 0,
-      "lifetime_payment_ref" TEXT,
-      "payment_failed_at" INTEGER,
-      "last_event_at" INTEGER,
-      "created_at" INTEGER NOT NULL,
-      "updated_at" INTEGER NOT NULL,
-      FOREIGN KEY ("user_id") REFERENCES "user"("id") ON UPDATE no action ON DELETE cascade
-    )`,
-
-    // credit_account table
-    `CREATE TABLE IF NOT EXISTS "credit_account" (
-      "user_id" TEXT PRIMARY KEY NOT NULL,
-      "balance" INTEGER NOT NULL DEFAULT 0,
-      "period_key" TEXT,
-      "period_grant" INTEGER NOT NULL DEFAULT 0,
-      "lifetime_purchased" INTEGER NOT NULL DEFAULT 0,
-      "lifetime_consumed" INTEGER NOT NULL DEFAULT 0,
-      "created_at" INTEGER NOT NULL,
-      "updated_at" INTEGER NOT NULL,
-      FOREIGN KEY ("user_id") REFERENCES "user"("id") ON UPDATE no action ON DELETE cascade
-    )`,
-
-    // credit_ledger table
-    `CREATE TABLE IF NOT EXISTS "credit_ledger" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "user_id" TEXT NOT NULL,
-      "delta" INTEGER NOT NULL,
-      "balance_after" INTEGER NOT NULL,
-      "kind" TEXT NOT NULL,
-      "idempotency_key" TEXT NOT NULL UNIQUE,
-      "ref" TEXT,
-      "note" TEXT,
-      "created_at" INTEGER NOT NULL,
-      FOREIGN KEY ("user_id") REFERENCES "user"("id") ON UPDATE no action ON DELETE cascade
-    )`,
-
-    // Mirror the drizzle-generated indexes.
-    `CREATE INDEX IF NOT EXISTS "credit_ledger_user_created_idx" ON "credit_ledger" ("user_id", "created_at")`,
-    `CREATE INDEX IF NOT EXISTS "credit_ledger_ref_idx" ON "credit_ledger" ("ref")`,
-  ]
-
-  for (const sql of stmts) {
-    await d1.prepare(sql).run()
-  }
-}
 
 // ---------------------------------------------------------------------------
 // seedUser

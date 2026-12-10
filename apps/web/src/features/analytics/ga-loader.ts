@@ -40,8 +40,10 @@ export function initGa(measurementId: string): void {
   if (!window.gtag) {
     // Same shape as Google's snippet: calls are queued in dataLayer and
     // replayed by gtag.js once it arrives.
-    window.gtag = function gtag(this: unknown) {
-      window.dataLayer?.push(arguments)
+    window.gtag = function gtag(command: string, ...args: unknown[]) {
+      // Google 的 snippet push 的是 `arguments`；rest 参数就是同一个数组，
+      // gtag.js 只按「首项是命令、其余是参数」读取。
+      window.dataLayer?.push([command, ...args])
     }
   }
 

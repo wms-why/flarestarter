@@ -86,6 +86,8 @@
 		"EMAIL_FLOWMAILS_APIKEY": "",
 		// Sign-up 邮箱验证开关：默认 true（需配所选服务商的 key）；设为 false 则注册完直接进后台。
 		"AUTH_EMAIL_VERIFY": "",
+		// 积分系统总开关，默认 false（关）：页面、导航、dashboard 卡片一个都不渲染。
+		"CREDITS_ENABLED": "",
 		"GOOGLE_CLIENT_ID": "",
 		"GOOGLE_CLIENT_SECRET": "",
 		"GITHUB_CLIENT_ID": "",
@@ -103,6 +105,22 @@
 		"CREEM_ENV": "",
 		"PAYPAL_ENV": "",
 		"DODO_ENV": "",
+		// ── 各计费商密钥 ──────────────────────────────────────────────
+		// 空 = 该商关闭（缺 key 就自动消失，不报错）；填齐才出现在 checkout。
+		// BILLING_PROVIDERS 只决定「允许展示哪些」，不填密钥的那家仍然不会出现。
+		// 生产环境用 `wrangler secret put <NAME>` 而不是写在这里。
+		"WAFFO_MERCHANT_ID": "",
+		"WAFFO_PRIVATE_KEY": "",
+		// 二选一：PKCS#8 PEM 字符串，或它的 base64（换行会撑爆 .dev.vars，所以有第二种）。
+		"WAFFO_PRIVATE_KEY_BASE64": "",
+		"WAFFO_WEBHOOK_PUBLIC_KEY": "",
+		"CREEM_API_KEY": "",
+		"CREEM_WEBHOOK_SECRET": "",
+		"PAYPAL_CLIENT_ID": "",
+		"PAYPAL_CLIENT_SECRET": "",
+		"PAYPAL_WEBHOOK_ID": "",
+		"DODO_PAYMENTS_API_KEY": "",
+		"DODO_PAYMENTS_WEBHOOK_KEY": "",
 		"STRIPE_SECRET_KEY": "",
 		"STRIPE_WEBHOOK_SECRET": "",
 		"ADMIN_EMAILS": "",

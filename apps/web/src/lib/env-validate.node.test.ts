@@ -358,3 +358,62 @@ test('a typo in RUST_CORE_ENABLED fails startup rather than silently staying off
     expect.stringContaining('RUST_CORE_ENABLED must be true or false'),
   ])
 })
+
+// ---------------------------------------------------------------------------
+// Vendor mode switches and the provider roster
+// ---------------------------------------------------------------------------
+
+test('a vendor mode switch only accepts the value that vendor actually reads', () => {
+  // Each vendor spells "production" differently, and blank is sandbox/test.
+  const accepted: Record<string, string[]> = {
+    WAFFO_ENV: ['test', 'prod'],
+    CREEM_ENV: ['test', 'live'],
+    PAYPAL_ENV: ['sandbox', 'live'],
+    DODO_ENV: ['test', 'live'],
+  }
+  for (const [key, values] of Object.entries(accepted)) {
+    for (const value of values) {
+      expect(validateEnv({ ...ok, [key]: value }).errors, `${key}=${value}`).toEqual([])
+    }
+    // The blanket default — a blank switch — is always fine.
+    expect(validateEnv({ ...ok, [key]: '' }).errors, `${key}=blank`).toEqual([])
+  }
+})
+
+test('the other vendor’s spelling of production is refused, not silently sandboxed', () => {
+  // `CREEM_ENV=prod` reads as test mode in creem.ts (it only looks for "live"),
+  // so it must fail startup instead of quietly never charging anyone.
+  expect(validateEnv({ ...ok, CREEM_ENV: 'prod' }).errors).toEqual([
+    expect.stringContaining('CREEM_ENV must be test or live'),
+  ])
+  expect(validateEnv({ ...ok, PAYPAL_ENV: 'prod' }).errors).toEqual([
+    expect.stringContaining('PAYPAL_ENV must be sandbox or live'),
+  ])
+  expect(validateEnv({ ...ok, DODO_ENV: 'production' }).errors).toEqual([
+    expect.stringContaining('DODO_ENV must be test or live'),
+  ])
+  expect(validateEnv({ ...ok, WAFFO_ENV: 'live' }).errors).toEqual([
+    expect.stringContaining('WAFFO_ENV must be test or prod'),
+  ])
+})
+
+test('a misspelled BILLING_PROVIDERS token is an error, not a missing button', () => {
+  expect(validateEnv({ ...ok, BILLING_PROVIDERS: 'stripe, paypall' }).errors).toEqual([
+    expect.stringContaining('unknown vendor(s): paypall'),
+  ])
+  // Every real vendor in any order and spacing still passes.
+  expect(validateEnv({ ...ok, BILLING_PROVIDERS: 'stripe,dodo , paypal' }).errors).toEqual([])
+})
+
+test('RUST_CORE_TIMEOUT_MS must be a positive integer at least 100', () => {
+  for (const bad of ['10s', '-1', '0', '10.5', '99']) {
+    expect(validateEnv({ ...ok, RUST_CORE_TIMEOUT_MS: bad }).errors, bad).toEqual([
+      expect.stringContaining('RUST_CORE_TIMEOUT_MS must be a positive integer'),
+    ])
+  }
+  for (const good of ['100', '10000', '60000']) {
+    expect(validateEnv({ ...ok, RUST_CORE_TIMEOUT_MS: good }).errors, good).toEqual([])
+  }
+  // Unset stays unset (the client falls back to its default).
+  expect(validateEnv({ ...ok, RUST_CORE_TIMEOUT_MS: '' }).errors).toEqual([])
+})

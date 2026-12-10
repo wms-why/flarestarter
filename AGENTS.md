@@ -42,7 +42,9 @@ pnpm workspace monorepo（`pnpm-workspace.yaml` → `apps/*`、`packages/*`）�
   - **数据层故意不受开关管**：webhook / 退款 / cron backfill 关闭时照样写账本，余额不会被困住。永远不要在 `credits.server.ts` 里加开关判断。
   - 新增 credits 面时：把该面补进 `credits-switch.ts` 文件头的 surface 列表，并给测试加开关关闭的用例。
 - **Routes:** 加完路由先跑 `pnpm build` 再 `pnpm typecheck`（路由树是构建时生成的）。
-- **Tests:** Vitest——node pool（`*.node.test.ts`）测纯逻辑，workers pool（`*.workers.test.ts*`）测 D1；workers pool **不会**自动应用 migrations（`beforeAll` 里手工建表）。
+- **Tests:** Vitest——node pool（`*.node.test.ts`）测纯逻辑，workers pool（`*.workers.test.ts*`）测 D1。workers pool **不会**自动应用 migrations，但**禁止**手写 `CREATE TABLE`：`beforeAll` 里 `await applyMigrations(env.DB)`（`src/db/test-db.ts`，用 `import.meta.glob('../../drizzle/*.sql', { query: '?raw', eager: true })` 读真实迁移，同一文件内重复调用是 no-op，要清库用 `resetTestDb`）。手写 DDL 会与 migration 漂移，`src/architecture.node.test.ts` 会拦（扫 `src/**` 里的 SQL 字面量）。
+- **架构边界由 `src/architecture.node.test.ts` 守着**（TS 编译器 API）：`src/lib/**` 不许 import `src/features/**`（lib 是底座，features 反过来依赖它）、`src/components/**` 不许 import `@/lib/env`（会拖进 `cloudflare:workers`）、`src/**` 不许出现硬编码产品名字面量（品牌走 `@/lib/brand.ts` 与 `{app}` 占位符）、静态 import 图不许出现新环（唯一的临时例外是 billing ↔ credits，Phase 4 拆掉后清空 allowlist）。同一批边界在 `eslint.config.js` 里也有对应规则，改边界时两边一起改。
+- **TS ↔ Rust 契约有一份共享 fixture：** `apps/core/flarestarter-core/tests/fixtures/wire-contract.json`。Rust `tests/wire_contract.rs` 序列化真实结构体比对，Worker `src/features/rust/contract.node.test.ts` 用 Zod 校验同一份文件并覆盖 501/408/healthz-503 的错误分类。改字段或错误码必须两侧同时改。
 
 ### Rust core（Turso + R2，可选）
 
@@ -59,6 +61,7 @@ pnpm workspace monorepo（`pnpm-workspace.yaml` → `apps/*`、`packages/*`）�
 
 ```bash
 pnpm check                     # typecheck + lint + test —— 提交前必须绿
+pnpm check:all                 # check + build + budget + core:lint + core:test —— 全仓门禁
 pnpm build && pnpm budget      # i18n 体积门禁
 pnpm e2e                       # Playwright
 pnpm core:lint && pnpm core:test

@@ -1,6 +1,6 @@
 import { test, expect, vi, afterEach } from 'vitest'
 import { buildCsp, withSecurityHeaders } from './security-headers'
-import { GA_CONNECT_HOSTS, GA_SCRIPT_HOSTS } from '@/features/analytics/csp-hosts'
+import { GA_CONNECT_HOSTS, GA_SCRIPT_HOSTS } from '@/lib/csp-hosts'
 
 afterEach(() => vi.unstubAllEnvs())
 

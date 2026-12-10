@@ -1,12 +1,13 @@
 /** runBillingHooks integration tests — real D1, injected hooks (no email sent). */
 import { describe, test, expect, beforeAll } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { createDb } from '@/db/client'
 import { runBillingHooks, type BillingHooks } from './hooks'
-import { applyBillingSchema, seedUserAndSubscription } from './test-helpers'
+import { seedUserAndSubscription } from './test-helpers'
 
 beforeAll(async () => {
-  await applyBillingSchema(env.DB)
+  await applyMigrations(env.DB)
 })
 
 describe('runBillingHooks', () => {

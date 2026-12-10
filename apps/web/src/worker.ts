@@ -12,6 +12,7 @@ import * as Sentry from '@sentry/cloudflare'
 import entry from '@tanstack/react-start/server-entry'
 import { withSecurityHeaders } from '@/lib/security-headers'
 import { assertEnvOnce } from '@/lib/env-validate'
+import { configuredProviders } from '@/features/billing/plans'
 import { createDb } from '@/db/client'
 import { runCleanup } from '@/features/maintenance/cleanup'
 import { runCreditJobs } from '@/features/credits/credits.server'
@@ -20,9 +21,18 @@ const fetchHandler = (
   entry as { fetch: (request: Request, env: Cloudflare.Env, ctx: ExecutionContext) => Promise<Response> }
 ).fetch
 
+/**
+ * Validate env once per isolate, before any handler touches a binding.
+ *
+ * The vendor list is supplied here (not imported inside `env-validate`) so that
+ * module stays a pure `lib` module with no dependency on `src/features/**`.
+ */
+const assertEnv = () =>
+  assertEnvOnce({ configuredProviders: configuredProviders() })
+
 const handler = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext): Promise<Response> {
-    await assertEnvOnce()
+    await assertEnv()
     const response = await fetchHandler(request, env, ctx)
     return withSecurityHeaders(response)
   },
@@ -30,7 +40,12 @@ const handler = {
   // Cron Triggers entry (schedule in wrangler.jsonc → triggers.crons). Runs the
   // maintenance cleanup and the credits backfill; extend with your own periodic
   // tasks (digests, etc.).
+  //
+  // A cron is the one handler that can run on a cold isolate with **no** request
+  // before it, so it validates env too: a misconfigured deploy must fail loudly
+  // here instead of quietly skipping every nightly job.
   async scheduled(_controller: ScheduledController, env: Cloudflare.Env, _ctx: ExecutionContext): Promise<void> {
+    await assertEnv()
     const db = createDb(env.DB)
     const now = Date.now()
     const result = await runCleanup(db, now)

@@ -3,10 +3,20 @@
  *
  * One class with a string `code`, because every branch point in the UI or a
  * server fn is "which of these happened", not "what is the message". The codes
- * mirror the Rust side's `AppError::code()` (`invalid_request`, `not_found`,
- * `unauthorized`, `storage_unavailable`, …) plus the four the Worker itself can
- * produce before a request leaves the isolate. A caller can therefore switch on
- * `code` without knowing which side refused.
+ * mirror the Rust side's `AppError::code()` one for one — `not_implemented`
+ * included (a route that exists but has no backend, e.g. object endpoints with
+ * no `[r2]` section, answers 501) — plus the four the Worker itself can produce
+ * before a request leaves the isolate. A caller can therefore switch on `code`
+ * without knowing which side refused.
+ *
+ * The union is deliberately *closed*: it is the set Rust actually emits, so a
+ * `case` for a code that never arrives cannot hide a typo. Codes Rust never
+ * produces (`forbidden`, `rate_limited`) are absent for that reason — an unknown
+ * string from the wire falls back to `internal_error` in {@link asRustErrorCode}.
+ *
+ * Dual-side gate: `apps/core/flarestarter-core/tests/wire_contract.rs` pins the
+ * Rust code list and `contract.node.test.ts` pins this one against the same
+ * fixture, so adding an `AppError` variant breaks both sides instead of one.
  */
 export type RustCoreErrorCode =
   /** `RUST_CORE_ENABLED` is off. */
@@ -15,18 +25,19 @@ export type RustCoreErrorCode =
   | 'rust_core_not_configured'
   /** The tunnel or the process behind it is down. */
   | 'rust_core_unreachable'
-  /** No response within `RUST_CORE_TIMEOUT_MS`. */
+  /** No response within `RUST_CORE_TIMEOUT_MS`, or the core's own 30s timeout (408). */
   | 'rust_core_timeout'
   /** The core answered with something that is not the documented envelope. */
   | 'rust_core_bad_response'
   /** Signature rejected: wrong secret, clock skew, or a replayed request id. */
   | 'unauthorized'
-  | 'forbidden'
   | 'invalid_request'
   | 'not_found'
   | 'conflict'
   | 'payload_too_large'
-  | 'rate_limited'
+  /** Route exists, backend is not configured (e.g. objects without `[r2]`) — HTTP 501. */
+  | 'not_implemented'
+  /** Turso/R2 is unreachable — HTTP 500, or a healthz 503 with `database: 'error'`. */
   | 'storage_unavailable'
   | 'internal_error'
 
@@ -48,17 +59,24 @@ export interface RustErrorEnvelope {
   error: { code: string; message: string }
 }
 
-const KNOWN_CODES = new Set<string>([
+/**
+ * Every code the core can put on the wire, mirroring `AppError::code()`.
+ * `forbidden` / `rate_limited` are intentionally absent: the core has no such
+ * variants, so treating them as known would only make a typo look handled.
+ */
+export const RUST_CORE_WIRE_CODES: readonly string[] = [
   'unauthorized',
-  'forbidden',
   'invalid_request',
   'not_found',
   'conflict',
   'payload_too_large',
-  'rate_limited',
+  'not_implemented',
   'storage_unavailable',
   'internal_error',
-])
+]
+
+/** Set form of the list above, for the wire-narrowing lookup. */
+const KNOWN_CODES = new Set<string>(RUST_CORE_WIRE_CODES)
 
 /** Narrow a string from the wire to a code we promise to branch on. */
 export function asRustErrorCode(raw: unknown): RustCoreErrorCode {

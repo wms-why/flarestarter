@@ -54,8 +54,10 @@ production, and never point a host-side build at `config.prod.toml`).
 
 ## 3. Configure
 
-The host reads `config.prod.toml` because the unit sets `CORE_ENV=production`;
-there is no shared `config.toml` between environments.
+The host reads `config.prod.toml` because the unit sets `CORE_ENV=production`,
+which is normalised to `prod` (the file name and the systemd spelling differ on
+purpose: operators say "production", `ls config.*.toml` should stay short).
+There is no shared `config.toml` between environments.
 
 ```bash
 flarestarter-core gen-secret          # the shared secret, 64 hex chars

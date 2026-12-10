@@ -18,8 +18,85 @@
  * wrangler.jsonc` 的仓库上跑。
  */
 import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const DEFAULT_DB_NAME = 'flarestarter-db'
+
+/**
+ * 去掉 JSONC 的注释：`//` 行注释与 `/* … *\/` 块注释，**字符串里的不算**。
+ *
+ * 为什么必须做：`wrangler.jsonc` 是给人读的，注释里完全可能写着
+ * `// "database_name": "old-db"` 这种「以前叫什么」的说明。不剥注释，第一版
+ * 正则就会把注释里的旧库名当成真配置，于是 `db:migrate` 跑去迁移一个不存在的库。
+ *
+ * 不用正则一把梭：`//` 会出现在 URL 里（`https://…`），只能逐字符扫。
+ * 注释内容用空格替换（换行保留），这样报错行号仍然对得上原文件。
+ */
+export function stripJsonComments(text) {
+  let out = ''
+  let inString = false
+  let inLine = false
+  let inBlock = false
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    const next = text[i + 1]
+
+    if (inLine) {
+      if (ch === '\n') {
+        inLine = false
+        out += ch
+      } else {
+        out += ' '
+      }
+      continue
+    }
+
+    if (inBlock) {
+      if (ch === '*' && next === '/') {
+        inBlock = false
+        out += '  '
+        i++ // 跳过 '/'
+      } else {
+        out += ch === '\n' ? '\n' : ' '
+      }
+      continue
+    }
+
+    if (inString) {
+      out += ch
+      if (ch === '\\') {
+        // 转义：把下一个字符原样吞进来，`\"` 不会结束字符串。
+        out += next ?? ''
+        i++
+      } else if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+
+    if (ch === '"') {
+      inString = true
+      out += ch
+      continue
+    }
+    if (ch === '/' && next === '/') {
+      inLine = true
+      i++
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      inBlock = true
+      i++
+      continue
+    }
+
+    out += ch
+  }
+
+  return out
+}
 
 /**
  * 取出某个顶层键后面那个 `{ ... }` 块的文本（含嵌套）。
@@ -51,7 +128,7 @@ function databaseNameIn(text) {
  * 读出指定环境的 D1 库名。不传 `env` 时读顶层配置（本地开发用的那个库）。
  *
  * 不引入 JSON5 解析器：`wrangler.jsonc` 带注释和尾逗号，标准 `JSON.parse` 会拒；
- * 而 `wrangler` 自己的解析器要连带拉起整个 CLI。花括号扫描已经足够精确。
+ * 而 `wrangler` 自己的解析器要连带拉起整个 CLI。剥注释 + 花括号扫描已经足够精确。
  */
 export function resolveDbName({
   env,
@@ -59,7 +136,7 @@ export function resolveDbName({
   packagePath = 'package.json',
 } = {}) {
   if (existsSync(wranglerPath)) {
-    const raw = readFileSync(wranglerPath, 'utf8')
+    const raw = stripJsonComments(readFileSync(wranglerPath, 'utf8'))
     if (env) {
       // 定位 `env` 对象，再在它里面定位 `"<env>": {`
       const envRootAt = raw.search(/"env"\s*:\s*\{/)
@@ -91,8 +168,26 @@ export function resolveDbName({
   return DEFAULT_DB_NAME
 }
 
-// 作为脚本被调用时才打印（被单测 import 时不输出）
-if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
+/**
+ * 这个模块是被 `node scripts/db-name.mjs` 直接跑，还是被测试 import？
+ *
+ * 不能写 `import.meta.url === \`file://${process.argv[1]}\``：那样在含空格、
+ * 中文、Windows 盘符的路径上永远不相等（`file://` 只是 URL 编码之后长得像），
+ * 而且 `process.argv[1]` 在 `node --test` / `vitest` 下指向别人的入口。
+ * `pathToFileURL` 做的是规范要求的编码，比较的才是同一个东西。
+ */
+function isDirectRun() {
+  const entry = process.argv[1]
+  if (!entry) return false
+  try {
+    return import.meta.url === pathToFileURL(path.resolve(entry)).href
+  } catch {
+    // 拿不到合法的 argv[1]：当作被 import，别打印任何东西。
+    return false
+  }
+}
+
+if (isDirectRun()) {
   const envAt = process.argv.indexOf('--env')
   const env = envAt === -1 ? undefined : process.argv[envAt + 1]
   process.stdout.write(resolveDbName({ env }))

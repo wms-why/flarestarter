@@ -7,46 +7,17 @@
  *
  * 纯函数、无 `cloudflare:workers` 依赖，所以 `email-verification.ts` 与
  * `env-validate.ts` 都能直接复用同一套判定，不会各自再实现一遍。
- */
-
-/** Flowmails API key 的环境变量名。 */
-export const EMAIL_API_KEY_VAR = 'EMAIL_FLOWMAILS_APIKEY'
-
-export interface EmailEnv {
-  EMAIL_FLOWMAILS_APIKEY?: string
-  EMAIL_FROM?: string
-}
-
-/** 发件人：地址 + 可选显示名。Flowmails 要求 `from` 是纯地址，显示名走 `fromName`。 */
-export interface MailboxAddress {
-  address: string
-  name?: string
-}
-
-/** 取 Flowmails key；没配就返回 undefined（→ 降级 dev transport）。 */
-export function emailApiKey(e: EmailEnv): string | undefined {
-  const key = e.EMAIL_FLOWMAILS_APIKEY
-  return key?.trim() || undefined
-}
-
-/** 「这封信真的发得出去吗」 */
-export function hasEmailDelivery(e: EmailEnv): boolean {
-  return Boolean(emailApiKey(e))
-}
-
-/**
- * 拆 `EMAIL_FROM`，两种写法都吃：
  *
- *   `noreply@example.com`            → { address: 'noreply@example.com' }
- *   `Acme <noreply@x.dev>`   → { address: 'noreply@x.dev', name: 'Acme' }
+ * 解析器与 key 查找的**实现**在 `@/lib/email-address`（`lib/env-validate.ts`
+ * 也要用，而 `lib → features` 是反向依赖）。这里原样重新导出，本文件仍是
+ * 「邮件环境值看哪里」的唯一入口：要扩展就改 `lib/email-address.ts`，别在
+ * 调用点分支。
  */
-export function parseFromHeader(raw: string | undefined): MailboxAddress | undefined {
-  const value = raw?.trim()
-  if (!value) return undefined
-  const angled = value.match(/^(.*?)<([^<>]*)>\s*$/s)
-  if (!angled) return value.includes('@') ? { address: value } : undefined
-  const address = angled[2].trim()
-  if (!address.includes('@')) return undefined
-  const name = angled[1].trim().replace(/^"(.*)"$/s, '$1').trim()
-  return name ? { address, name } : { address }
-}
+export {
+  EMAIL_API_KEY_VAR,
+  emailApiKey,
+  hasEmailDelivery,
+  parseFromHeader,
+  type EmailEnv,
+  type MailboxAddress,
+} from '@/lib/email-address'

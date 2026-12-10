@@ -222,7 +222,9 @@ Usage:
   flarestarter-core help
 
 Configuration is read from config.<CORE_ENV>.toml — CORE_ENV defaults to dev,
-the systemd unit sets production (or pass --config <path>, or CORE_CONFIG).
+the systemd unit sets production (an alias for prod); or pass --config <path>,
+or CORE_CONFIG. Searched: ., flarestarter-core/, apps/core/flarestarter-core/,
+/etc/flarestarter-core.
 config.dev.example.toml is the committed template (every key, `[r2]` included);
 copy it to config.dev.toml or config.prod.toml and fill in the values.",
         version = flarestarter_core::VERSION

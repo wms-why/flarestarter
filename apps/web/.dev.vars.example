@@ -1,0 +1,111 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# .dev.vars — LOCAL runtime secrets for `pnpm dev` (Wrangler / vite plugin).
+#
+#   1. cp apps/web/.dev.vars.example apps/web/.dev.vars   (from the repo root)
+#   2. fill in what you actually use; blank = that feature is OFF
+#
+# `.dev.vars` is git-ignored and never deployed. Production uses
+# `wrangler secret put <NAME>` for secrets and `wrangler.jsonc` `vars` for the
+# non-secret switches — never this file.
+#
+# Every key here is read by `src/lib/env-validate.ts`, which refuses to boot on a
+# half-configured pair. `src/lib/env-parity.node.test.ts` keeps this file, the
+# `vars` block of `wrangler.example.jsonc` and that schema in exact key parity,
+# so a key added to one without the others fails `pnpm check`.
+#
+# The values below are all empty placeholders. Do not put real secrets in this
+# file — it is committed.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Core (required) ──────────────────────────────────────────────────────────
+# better-auth signing secret: at least 32 characters. Generate with
+#   openssl rand -hex 32
+BETTER_AUTH_SECRET=
+# Absolute URL the app is served from. Cookies/OAuth callbacks are relative to it.
+BETTER_AUTH_URL=http://localhost:3000
+
+# ── Email (Flowmails, the only provider) ─────────────────────────────────────
+# Blank = mail is captured to the console instead of sent (local default).
+# The key is bound to one domain; EMAIL_FROM must be an address on it, or
+# Flowmails answers 422 from_domain_mismatch.
+
+EMAIL_FLOWMAILS_APIKEY=
+# Either "hi@yourdomain.com" or "Your Product <hi@yourdomain.com>".
+EMAIL_FROM=
+# Sign-up email verification. true = must verify (needs the key above),
+# false = straight into the app. Blank defaults to true; anything else is a boot error.
+AUTH_EMAIL_VERIFY=
+
+# ── Feature switches ─────────────────────────────────────────────────────────
+# Credits ledger/UI. false (or blank) = every credits surface renders nothing and
+# every credits server fn 404s. Data-layer writes keep working either way.
+CREDITS_ENABLED=
+
+# ── Social OAuth ─────────────────────────────────────────────────────────────
+# Blank pair = that provider's button is hidden. Set both or neither.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+
+# ── Billing ──────────────────────────────────────────────────────────────────
+# Which vendors the checkout offers: comma-separated subset of
+#   stripe,waffo,creem,paypal,dodo
+# Blank = all of them (each still hidden until its secrets are set). An unknown
+# token is a boot error, not a silent no-op.
+BILLING_PROVIDERS=
+# Non-secret mode switches. Blank = sandbox/test. The spelling genuinely differs
+# per vendor: Waffo takes "prod", the other three only read "live" as
+# production. A typo is a boot error.
+WAFFO_ENV=
+CREEM_ENV=
+PAYPAL_ENV=
+DODO_ENV=
+
+# Per-vendor secrets. Empty = that vendor is off (see features/billing/providers).
+# Stripe: forward webhooks locally with `stripe listen --forward-to localhost:3000/api/webhooks/stripe`.
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+WAFFO_MERCHANT_ID=
+# Waffo accepts the private key as a PEM string or as its base64 (multi-line
+# values break `.dev.vars`, hence the second form). Either one satisfies the pair.
+WAFFO_PRIVATE_KEY=
+WAFFO_PRIVATE_KEY_BASE64=
+WAFFO_WEBHOOK_PUBLIC_KEY=
+CREEM_API_KEY=
+CREEM_WEBHOOK_SECRET=
+PAYPAL_CLIENT_ID=
+PAYPAL_CLIENT_SECRET=
+PAYPAL_WEBHOOK_ID=
+DODO_PAYMENTS_API_KEY=
+DODO_PAYMENTS_WEBHOOK_KEY=
+
+# ── Admin ────────────────────────────────────────────────────────────────────
+# Comma-separated emails that get the admin role on signup/login.
+ADMIN_EMAILS=
+
+# ── Bot protection (Cloudflare Turnstile) ────────────────────────────────────
+# Both blank = no challenge. Set both or neither.
+# https://dash.cloudflare.com/?to=/:account/turnstile
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+
+# ── Observability ────────────────────────────────────────────────────────────
+# Server-side error reporting. Blank = disabled (no Sentry bytes in the bundle).
+SENTRY_DSN=
+
+# ── Rust core (optional; see /docs/platform/rust-core) ───────────────────────
+# Off by default. true requires RUST_CORE_BASE_URL + a >=32 char HMAC secret.
+RUST_CORE_ENABLED=
+# http://127.0.0.1:8080 while running `pnpm dev:core`, or the tunnel hostname.
+RUST_CORE_BASE_URL=
+# Must match one of the core's [http] hmac_secrets. `pnpm core:secret` prints one.
+RUST_CORE_HMAC_SECRET=
+# Per-request budget in ms. Blank = 10000. Must be an integer >= 100 if set.
+RUST_CORE_TIMEOUT_MS=
+# auto (blank) | binding (Workers VPC only) | http (plain fetch to BASE_URL).
+RUST_CORE_TRANSPORT=
+# Cloudflare Access service token, needed for RUST_CORE_TRANSPORT=http behind a
+# tunnel. Set both or neither; they sit outside the signature.
+RUST_CORE_ACCESS_CLIENT_ID=
+RUST_CORE_ACCESS_CLIENT_SECRET=

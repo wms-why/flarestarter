@@ -12,6 +12,7 @@
  *      subscription row.
  */
 import { describe, test, expect, beforeAll } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 import { createDb, type DB } from '@/db/client'
@@ -19,18 +20,17 @@ import { subscription } from './billing.schema'
 import { creditAccount, creditLedger } from '@/features/credits/credits.schema'
 import { handleWebhook, applyDomainEvent, getEntitlementFor, startCreditCheckout } from './billing.server'
 import { consumeCredits } from '@/features/credits/credits.server'
-import { applyBillingSchema, seedUserAndSubscription } from './test-helpers'
-import { applyCreditsSchema, seedUser } from '@/features/credits/test-helpers'
+import { seedUserAndSubscription } from './test-helpers'
+import { seedUser } from '@/features/credits/test-helpers'
 import { creditPacks } from '@/features/credits/credit-packs'
 import type { PaymentProvider, CheckoutInput } from './payment'
 import type { ProviderId } from './providers/catalog'
 import type { DomainEvent } from './entitlement'
 
-// Credits schema first: its `user` table carries `role`, which the credits
-// server reads. The billing schema's `user` CREATE is then a no-op.
+// The real migrations, once: they create `user` (with `role`), the billing
+// tables and the credits ledger together, so no test-local DDL can drift.
 beforeAll(async () => {
-  await applyCreditsSchema(env.DB)
-  await applyBillingSchema(env.DB)
+  await applyMigrations(env.DB)
   // A configured Stripe so `resolveCreditPack` can resolve the starter pack.
   env.BILLING_PROVIDERS = 'stripe'
   env.STRIPE_SECRET_KEY = 'sk_test'

@@ -9,7 +9,7 @@ import type { NoParamKey } from '@/features/i18n/keys'
  * 声明自己只会返回无占位符的 key。`satisfies readonly NoParamKey[]` 让这条约束由编译器
  * 守着：往表里加一条带 `{name}` 的 key 会在这里就编译失败，而不是渲染出占位符。
  */
-const AUTH_ERROR_KEYS = [
+export const AUTH_ERROR_KEYS = [
   'auth.errors.rateLimited',
   'auth.errors.invalidCredentials',
   'auth.errors.emailExists',

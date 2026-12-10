@@ -117,13 +117,19 @@ binding 是**结构化探测**的（有可调用的 `fetch` 就当 binding），
 | `conflict` | 409 | core | 状态冲突 |
 | `payload_too_large` | 413 | core | body 或 payload 超限 |
 | `not_implemented` | 501 | core | 没配 `[r2]`，对象路由不可用 |
-| `storage_unavailable` | 500 | core | Turso/R2 故障（细节只进日志） |
+| `storage_unavailable` | 500 / 503 | core | Turso/R2 故障（细节只进日志）；`/healthz` 探库失败时的 503 也归到这里 |
 | `internal_error` | 500 | core | 其他内部错误 |
 | `rust_core_disabled` | — | Worker | `RUST_CORE_ENABLED` 关闭 |
 | `rust_core_not_configured` | — | Worker | 缺地址或密钥（含密钥过短） |
 | `rust_core_unreachable` | — | Worker | 隧道或进程连不上 |
-| `rust_core_timeout` | — | Worker | 超过 `RUST_CORE_TIMEOUT_MS`（默认 10s） |
+| `rust_core_timeout` | 408 | Worker / core | 超过 `RUST_CORE_TIMEOUT_MS`（默认 10s），或 core 自身 `TimeoutLayer` 的 408（空 body） |
 | `rust_core_bad_response` | — | Worker | 返回不是约定的 JSON（例如隧道 502 页面） |
+
+> **契约的真源是一份 JSON。** `apps/core/flarestarter-core/tests/fixtures/wire-contract.json`
+> 存着上面每个响应的标准载荷；Rust 侧（`tests/wire_contract.rs`）序列化真实结构体去比对，
+> Worker 侧（`src/features/rust/contract.node.test.ts`）用 Zod schema 校验同一份文件。
+> 改字段、改可空性、加错误码都必须两侧同时改——否则只有一边红，而不是线上变成空白页。
+> `GET /version` 只回 `{ version }`，不碰数据库，适合做便宜的存活探测。
 
 **客户端不重试。** 能不能重试是请求的性质（幂等），不是传输的性质：`GET` 天然安全，`POST /jobs` 带 `reference` 才安全。每次尝试都会重新签名并生成新的 `X-Request-Id`，所以重试不会被误判为重放。
 

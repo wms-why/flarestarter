@@ -204,25 +204,64 @@ async function responseError(
   path: string,
 ): Promise<RustCoreError> {
   const text = await response.text().catch(() => '')
-  let envelope: RustErrorEnvelope | undefined
+  let parsed: unknown
   try {
-    const parsed = JSON.parse(text) as Partial<RustErrorEnvelope>
-    if (parsed && typeof parsed.error === 'object' && parsed.error) {
-      envelope = parsed as RustErrorEnvelope
-    }
+    parsed = text ? (JSON.parse(text) as unknown) : undefined
   } catch {
-    // Non-JSON failure (a tunnel 502 page, for instance) — fall through.
+    // Non-JSON failure (a tunnel 502 page, for instance) — fall through to the
+    // status-only classifications below.
   }
-  if (envelope) {
+
+  if (isErrorEnvelope(parsed)) {
     return new RustCoreError(
-      asRustErrorCode(envelope.error.code),
-      envelope.error.message || `${method} ${path} failed with ${response.status}.`,
+      asRustErrorCode(parsed.error.code),
+      parsed.error.message || `${method} ${path} failed with ${response.status}.`,
       response.status,
     )
   }
+
+  // Axum's `TimeoutLayer` answers 408 with an **empty** body: there is no
+  // envelope to parse, and calling it a protocol error would hide the one thing
+  // worth retrying.
+  if (response.status === 408) {
+    return new RustCoreError(
+      'rust_core_timeout',
+      `${method} ${path} hit the core's own request timeout (HTTP 408).`,
+      response.status,
+    )
+  }
+
+  // `/healthz` answers 503 with a *health* body (not an error envelope) when its
+  // database probe fails. That is a storage outage the operator can act on, not
+  // a broken contract — 503 with an empty body (a proxy in front) is the same
+  // conclusion by a different route.
+  if (response.status === 503) {
+    const health = isHealthBody(parsed) ? parsed : undefined
+    return new RustCoreError(
+      'storage_unavailable',
+      health
+        ? `The Rust core is degraded: its database probe failed (${method} ${path}).`
+        : `The Rust core answered 503 with no health body (${method} ${path}).`,
+      response.status,
+    )
+  }
+
   return new RustCoreError(
     'rust_core_bad_response',
     `${method} ${path} failed with HTTP ${response.status} and no error envelope.`,
     response.status,
   )
+}
+
+function isErrorEnvelope(value: unknown): value is RustErrorEnvelope {
+  if (typeof value !== 'object' || value === null) return false
+  const error = (value as { error?: unknown }).error
+  return typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string'
+}
+
+/** Shape of `/healthz`'s 503 body (see `HealthBody` in the Rust crate). */
+function isHealthBody(value: unknown): value is { status: string; database: string } {
+  if (typeof value !== 'object' || value === null) return false
+  const body = value as { status?: unknown; database?: unknown }
+  return typeof body.status === 'string' && typeof body.database === 'string'
 }

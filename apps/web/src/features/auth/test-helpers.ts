@@ -1,9 +1,12 @@
 /**
  * Test helpers for auth integration tests.
  *
- * Provides:
- * - applyAuthSchema: creates all auth tables in test D1
- * - createTestAuth: betterAuth instance that captures sent emails (no real SMTP)
+ * Schema is NOT here: every workers test bootstraps from the real migrations
+ * with `applyMigrations(env.DB)` (`src/db/test-db.ts`). Hand-written DDL drifted,
+ * so `src/architecture.node.test.ts` forbids it.
+ *
+ * Provides `createTestAuth` — a betterAuth instance that captures sent emails
+ * (no real SMTP) — plus cookie/token helpers.
  */
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -20,76 +23,7 @@ const TEST_AUTH_ENV = {
   BETTER_AUTH_URL: 'http://localhost',
 }
 
-// ---------------------------------------------------------------------------
-// Schema bootstrap: run all CREATE TABLE statements against the test D1.
-// We use IF NOT EXISTS so this is safe to call multiple times.
-// Statements extracted from drizzle/0001_complex_lady_vermin.sql
-// ---------------------------------------------------------------------------
-export async function applyAuthSchema(db: D1Database): Promise<void> {
-  const stmts = [
-    // user (includes admin plugin columns: role, banned, ban_reason, ban_expires)
-    `CREATE TABLE IF NOT EXISTS "user" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "name" TEXT NOT NULL,
-      "email" TEXT NOT NULL UNIQUE,
-      "email_verified" INTEGER DEFAULT 0 NOT NULL,
-      "image" TEXT,
-      "created_at" INTEGER DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-      "updated_at" INTEGER DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-      "role" TEXT,
-      "banned" INTEGER DEFAULT false,
-      "ban_reason" TEXT,
-      "ban_expires" INTEGER
-    )`,
-    // session (includes admin plugin column: impersonated_by)
-    `CREATE TABLE IF NOT EXISTS "session" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "expires_at" INTEGER NOT NULL,
-      "token" TEXT NOT NULL UNIQUE,
-      "created_at" INTEGER DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-      "updated_at" INTEGER NOT NULL,
-      "ip_address" TEXT,
-      "user_agent" TEXT,
-      "user_id" TEXT NOT NULL,
-      "impersonated_by" TEXT,
-      FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE CASCADE
-    )`,
-    // account
-    `CREATE TABLE IF NOT EXISTS "account" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "account_id" TEXT NOT NULL,
-      "provider_id" TEXT NOT NULL,
-      "user_id" TEXT NOT NULL,
-      "access_token" TEXT,
-      "refresh_token" TEXT,
-      "id_token" TEXT,
-      "access_token_expires_at" INTEGER,
-      "refresh_token_expires_at" INTEGER,
-      "scope" TEXT,
-      "password" TEXT,
-      "created_at" INTEGER DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-      "updated_at" INTEGER NOT NULL,
-      FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE CASCADE
-    )`,
-    // verification
-    `CREATE TABLE IF NOT EXISTS "verification" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "identifier" TEXT NOT NULL,
-      "value" TEXT NOT NULL,
-      "expires_at" INTEGER NOT NULL,
-      "created_at" INTEGER DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-      "updated_at" INTEGER DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL
-    )`,
-  ]
-
-  for (const sql of stmts) {
-    await db.prepare(sql).run()
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Captured email shape
-// ---------------------------------------------------------------------------
+/** Captured email shape. */
 interface CapturedEmail {
   to: string
   url: string

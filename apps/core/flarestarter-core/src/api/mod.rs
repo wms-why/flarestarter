@@ -35,9 +35,11 @@ mod objects;
 
 pub use jobs::{
     create_job, get_job, job_stats, list_jobs, requeue_job, CreateJobRequest, EnqueueResponse,
-    JobView,
+    JobView, ListJobsResponse,
 };
-pub use objects::{delete_object, get_object, list_objects, put_object, ObjectMeta};
+pub use objects::{
+    delete_object, get_object, list_objects, put_object, ListObjectsResponse, ObjectMeta,
+};
 
 /// Shared, immutable-per-process state. Cloned into every handler as `Arc`.
 pub struct AppState {
@@ -130,17 +132,19 @@ pub fn router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
+/// `GET /healthz` body — part of the wire contract (`tests/wire_contract.rs`
+/// pins its JSON shape), so it is public rather than module-private.
 #[derive(Debug, Serialize)]
-struct HealthBody {
-    status: &'static str,
-    version: &'static str,
-    uptime_seconds: i64,
+pub struct HealthBody {
+    pub status: &'static str,
+    pub version: &'static str,
+    pub uptime_seconds: i64,
     /// `ok` when the database answered; `error` otherwise (HTTP 503).
-    database: &'static str,
+    pub database: &'static str,
     /// False when `[r2]` is not configured — the object endpoints answer 501.
-    object_store: bool,
+    pub object_store: bool,
     /// Handler kinds this instance accepts; an enqueue for anything else is 400.
-    job_kinds: Vec<String>,
+    pub job_kinds: Vec<String>,
 }
 
 async fn healthz(State(state): State<Arc<AppState>>) -> Response {
@@ -161,9 +165,10 @@ async fn healthz(State(state): State<Arc<AppState>>) -> Response {
     (status, Json(body)).into_response()
 }
 
+/// `GET /version` body — public for the same reason as {@link HealthBody}.
 #[derive(Debug, Serialize)]
-struct VersionBody {
-    version: &'static str,
+pub struct VersionBody {
+    pub version: &'static str,
 }
 
 async fn version() -> Json<VersionBody> {

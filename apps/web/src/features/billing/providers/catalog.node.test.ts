@@ -10,6 +10,7 @@
  */
 import { describe, expect, test } from 'vitest'
 import { PROVIDER_CATALOG, PROVIDER_IDS, type ProviderId } from '@/features/billing/providers/catalog'
+import { KNOWN_BILLING_PROVIDERS } from '@/lib/env-validate'
 
 describe('catalog covers every provider', () => {
   test('PROVIDER_IDS and the catalog keys are the same set', () => {
@@ -67,4 +68,12 @@ describe('env requirements stay honest', () => {
       expect(env, `${id} must gate on a webhook secret`).toMatch(/WEBHOOK_(SECRET|KEY|ID|PUBLIC_KEY)/)
     }
   })
+})
+
+test('env-validate accepts exactly the vendor ids this catalog ships', () => {
+  // `KNOWN_BILLING_PROVIDERS` is spelled out in `lib/env-validate.ts` instead of
+  // imported (lib must not depend on features). This is the assertion that keeps
+  // the copy honest: add a vendor here and forget that list, and boot-time
+  // validation starts rejecting the new id.
+  expect([...KNOWN_BILLING_PROVIDERS].sort()).toEqual([...PROVIDER_IDS].sort())
 })

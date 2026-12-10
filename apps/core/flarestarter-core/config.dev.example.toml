@@ -13,8 +13,10 @@
 # would leave the service running with no usable secret, which is worse than
 # refusing to boot.
 #
-# The file is found as `config.<CORE_ENV>.toml` in the working directory (then
-# /etc/flarestarter-core). Override the whole lookup with `--config <path>` or
+# The file is found as `config.<CORE_ENV>.toml` in the working directory, then
+# `flarestarter-core/` (pnpm dev:core runs with cwd = apps/core), then
+# `apps/core/flarestarter-core/`, then /etc/flarestarter-core. `CORE_ENV=production`
+# is an alias for `prod`. Override the whole lookup with `--config <path>` or
 # `CORE_CONFIG`. `RUST_LOG` is the only other environment variable read.
 #
 # This dev file keeps the defaults that need no cloud account: a local libSQL

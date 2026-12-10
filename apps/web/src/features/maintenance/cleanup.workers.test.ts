@@ -8,22 +8,18 @@
  * …and leaves live rows untouched.
  */
 import { describe, test, expect, beforeAll } from 'vitest'
+import { applyMigrations } from '@/db/test-db'
 import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 import { createDb } from '@/db/client'
 import { session, verification, rateLimit, user } from '@/features/auth/auth.schema'
 import { processedWebhookEvents } from '@/features/billing/billing.schema'
-import { applyAuthSchema } from '@/features/auth/test-helpers'
-import { applyBillingSchema } from '@/features/billing/test-helpers'
+
+
 import { runCleanup, RATE_LIMIT_STALE_MS, WEBHOOK_EVENT_RETENTION_MS } from './cleanup'
 
 beforeAll(async () => {
-  await applyAuthSchema(env.DB)
-  await applyBillingSchema(env.DB)
-  // rateLimit table lives in migration 0005 (not in applyAuthSchema) — mirror it here.
-  await env.DB.prepare(
-    'CREATE TABLE IF NOT EXISTS "rateLimit" ("id" TEXT PRIMARY KEY NOT NULL, "key" TEXT, "count" INTEGER, "last_request" INTEGER)',
-  ).run()
+  await applyMigrations(env.DB)
 })
 
 const HOUR = 60 * 60 * 1000

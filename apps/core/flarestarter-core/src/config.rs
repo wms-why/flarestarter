@@ -33,8 +33,23 @@ use crate::r2::R2Config;
 const DEFAULT_ENV: &str = "dev";
 
 /// Directory searched for `config.<env>.toml` when `--config` / `CORE_CONFIG`
-/// is absent, in order: the working directory first, then the packaged location.
-const SEARCH_DIRS: &[&str] = &[".", "/etc/flarestarter-core"];
+/// is absent, in order: the working directory first, then the places the crate is
+/// actually run from, then the deployed location.
+///
+/// Several entries because the same binary is started from four different
+/// directories, and a config that is "not found" from one of them is a bug that
+/// looks like a missing file:
+///
+/// - `.` — `cargo run` inside `apps/core/flarestarter-core` (cwd = the crate);
+/// - `flarestarter-core` — `pnpm dev:core`, which pnpm runs with cwd = `apps/core`;
+/// - `apps/core/flarestarter-core` — `cargo run --manifest-path …` from the repo root;
+/// - `/etc/flarestarter-core` — the systemd deployment (see `deploy/README.md`).
+const SEARCH_DIRS: &[&str] = &[
+    ".",
+    "flarestarter-core",
+    "apps/core/flarestarter-core",
+    "/etc/flarestarter-core",
+];
 
 /// Pre-split layout, still accepted so an existing deployment keeps booting
 /// after an upgrade. Deprecated in favour of the env-keyed names.
@@ -349,13 +364,19 @@ fn resolve_path(explicit: Option<&Path>) -> Result<PathBuf> {
     )
 }
 
-/// The `CORE_ENV` value, validated.
+/// The `CORE_ENV` value, validated and normalised.
 ///
 /// The name becomes part of a filename, so it may not be a path: `..` or a `/`
 /// would let an environment variable pick a different directory than intended.
 /// Anything outside `[A-Za-z0-9_-]` is refused rather than sanitised, because
 /// silently rewriting `CORE_ENV=prod/../dev` to something else is how a dev
 /// process ends up on a production database.
+///
+/// `production` is the one accepted alias: it is how a systemd unit spells the
+/// environment (`Environment=CORE_ENV=production`) and how operators think about
+/// it, while the file on disk is `config.prod.toml`. Both must land on the same
+/// file — otherwise the documented unit starts and immediately fails with "no
+/// config file found for CORE_ENV=production".
 fn environment_name(raw: Option<&str>) -> Result<String> {
     let name = raw
         .map(str::trim)
@@ -367,7 +388,10 @@ fn environment_name(raw: Option<&str>) -> Result<String> {
     {
         bail!("CORE_ENV must match [A-Za-z0-9_-]+ (got {name:?}); it is part of a filename");
     }
-    Ok(name.to_string())
+    Ok(match name {
+        "production" => "prod".to_string(),
+        other => other.to_string(),
+    })
 }
 
 /// Files to try for an environment, in order. `dev` is spelled out as
@@ -463,10 +487,37 @@ mod tests {
     fn the_default_environment_is_dev() {
         assert_eq!(environment_name(None).unwrap(), "dev");
         assert_eq!(environment_name(Some("  ")).unwrap(), "dev");
-        assert_eq!(
-            environment_name(Some(" production ")).unwrap(),
-            "production"
-        );
+        assert_eq!(environment_name(Some(" prod ")).unwrap(), "prod");
+    }
+
+    /// The systemd unit sets `CORE_ENV=production`; the file is
+    /// `config.prod.toml`. Both spellings must resolve to the same file, which is
+    /// what `candidate_paths` reads.
+    #[test]
+    fn production_is_an_alias_for_prod() {
+        assert_eq!(environment_name(Some("production")).unwrap(), "prod");
+        let candidates = candidate_paths(&environment_name(Some("production")).unwrap());
+        assert_eq!(candidates[0], "./config.prod.toml");
+        assert!(candidates.iter().all(|path| !path.contains("production")));
+    }
+
+    /// Running from the repo root, from `apps/core` (pnpm) or from the crate must
+    /// all find the same file — the documented `pnpm dev:core` used to look in
+    /// `apps/core/config.dev.toml` and fail.
+    #[test]
+    fn every_documented_working_directory_is_searched() {
+        let candidates = candidate_paths("dev");
+        for expected in [
+            "./config.dev.toml",
+            "flarestarter-core/config.dev.toml",
+            "apps/core/flarestarter-core/config.dev.toml",
+            "/etc/flarestarter-core/config.dev.toml",
+        ] {
+            assert!(
+                candidates.iter().any(|path| path == expected),
+                "{expected} missing from {candidates:?}"
+            );
+        }
     }
 
     /// `CORE_ENV` is pasted into a filename, so a separator has to be refused —
@@ -481,13 +532,19 @@ mod tests {
 
     #[test]
     fn candidates_are_env_first_then_legacy() {
-        let paths = candidate_paths("production");
-        assert_eq!(paths[0], "./config.production.toml");
-        assert_eq!(paths[1], "/etc/flarestarter-core/config.production.toml");
+        let paths = candidate_paths("prod");
+        assert_eq!(paths[0], "./config.prod.toml");
+        assert!(paths
+            .iter()
+            .any(|path| path == "/etc/flarestarter-core/config.prod.toml"));
         // Legacy last: the env-keyed file always wins when both exist.
-        assert_eq!(paths[2], "./config.toml");
-        assert_eq!(paths[3], "/etc/flarestarter-core/config.toml");
-        assert!(!paths.iter().any(|p| p.contains("config.toml.toml")));
+        let legacy: Vec<&String> = paths
+            .iter()
+            .filter(|path| path.ends_with("/config.toml"))
+            .collect();
+        assert_eq!(legacy.len(), SEARCH_DIRS.len());
+        assert_eq!(paths.last().unwrap(), *legacy.last().unwrap());
+        assert!(!paths.iter().any(|path| path.contains("config.toml.toml")));
     }
 
     #[test]
