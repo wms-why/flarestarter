@@ -15,7 +15,7 @@ export const Route = createFileRoute('/{-$locale}/pricing')({
   loader: async () => {
     // Which vendors are switched on — rendered as the trust strip. The checkout
     // page separately intersects this with configured secrets and the product ids
-    // in plans.ts, so a listed-but-unconfigured vendor shows here and disappears
+    // in plans.config.ts, so a listed-but-unconfigured vendor shows here and disappears
     // there. That is deliberate: the strip answers "what do you accept", the
     // chooser answers "what can I click right now".
     const [origin, user, enabledProviders] = await Promise.all([

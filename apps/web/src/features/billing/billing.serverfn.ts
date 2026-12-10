@@ -47,7 +47,7 @@ export const getEnabledProviders = createServerFn({ method: 'GET' })
  * can actually sell this tier at this interval.
  *
  * The provider list here is the intersection of three things — the switch, the
- * vendor's secrets on this Worker, and a product id configured in plans.ts for
+ * vendor's secrets on this Worker, and a product id configured in plans.config.ts for
  * that exact (tier, interval) cell. `startCheckout` re-derives all of it before
  * creating a session, so this list only decides what to *render*.
  */

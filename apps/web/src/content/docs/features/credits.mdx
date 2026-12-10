@@ -92,7 +92,7 @@ guarded UPDATE 与条件 INSERT 在同一个事务里,所以「余额移动」�
 1. **惰性补发**(主要路径)。任何读余额的入口(页面 loader、`getCreditAccount`)都会检查:如果 `periodKey` 已经落后于当前 UTC 月,就当场把新周期额度发下去并更新 `periodKey`。好处是**不依赖定时任务**——用户隔了两个月回来,打开页面那一刻就补齐了,不会因为 cron 没跑而少发。
 2. **cron(可选加固)**。`wrangler.jsonc` 里配一个 `crons` 条目定期扫描长期不活跃的账户,作为兜底。惰性补发已经覆盖活跃用户,cron 只是让长期休眠账户也能在无人访问时补齐。
 
-发放金额**只配置在 `plans.ts`** 的 `credits.monthlyGrant` 字段——积分层不再保留任何第二份默认值,改一个数就够了:
+发放金额**只配置在 `plans.config.ts`** 的 `credits.monthlyGrant` 字段——积分层不再保留任何第二份默认值,改一个数就够了:
 
 | 套餐 | 月度发放 |
 |---|---|

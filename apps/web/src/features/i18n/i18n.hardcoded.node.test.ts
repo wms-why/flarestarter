@@ -20,7 +20,7 @@ const SKIP_FILES = new Set([
   'src/features/i18n/lang-switch.tsx',
   // 套餐配置自带 `{ en, zh }`（LocalizableText）：它是 fork 时要改的**配置**，
   // 不是散落各处的界面文案。两种语言的一致性由 plans.node.test.ts + i18n.node.test.ts 校验。
-  'src/features/billing/plans.ts',
+  'src/features/billing/plans.config.ts',
   'src/features/credits/credit-packs.ts',
 ])
 

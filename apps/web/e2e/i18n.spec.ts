@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/console'
 import { en } from '../src/features/i18n/dictionaries/en'
+import { zh } from '../src/features/i18n/dictionaries/zh'
 import { namespaces } from '../src/features/i18n/checks'
 
 /**
@@ -62,11 +63,19 @@ for (const locale of ['en', 'zh'] as const) {
  * 整页加载走 SSR（hydrate 时复用序列化的 context），**客户端导航**才会重跑
  * `beforeLoad` 并按新页的 `staticData.copy` 动态 import。这条用例专门守住那条路径：
  * 从首页点进定价页，正文必须立刻是中文文案，而不是 key 或上一页的字典。
+ *
+ * 断言不写死文案：只认稳定的 `href`，再拿 `billing` 切片在 `zh` 字典里的**实际值**
+ * 比对 h1 与 FAQ。这样 fork 把中文文案全部换掉也不会红，而「切片没被动态加载」
+ * （h1 变成 key、上一页字典或空）一定会红。
  */
 test('客户端导航切换页面时按需加载切片（zh）', async ({ page }) => {
   await page.goto('/zh')
-  await page.getByRole('link', { name: '定价' }).first().click()
+  // 按 href 导航，不按链接文案：文案属于可定制的字典，路由不是。
+  await page.locator('a[href="/zh/pricing"]').first().click()
   await page.waitForURL('**/zh/pricing')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('开源核心')
-  await expect(page.getByText('免费档具体包含什么？')).toBeVisible()
+
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('zh')
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(zh.billing.pricingTitle)
+  await expect(page.getByText(zh.billing.faq.free.q)).toBeVisible()
 })

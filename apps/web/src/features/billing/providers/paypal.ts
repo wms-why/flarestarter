@@ -120,7 +120,7 @@ function paypalSubscriptionStatus(eventType: string, resource: Record<string, un
 
 /**
  * The plan id is either the PayPal plan (`P-…`) or, for one-time orders, the
- * product id. `plans.ts` documents the `P-` requirement; the caller validates it
+ * product id. `plans.config.ts` documents the `P-` requirement; the caller validates it
  * so a misconfigured id fails loudly instead of silently becoming a $0 order.
  */
 export function isSubscriptionPlanId(productId: string): boolean {

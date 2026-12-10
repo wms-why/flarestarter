@@ -14,11 +14,11 @@ export const subscription = sqliteTable('subscription', {
   // Creem subscription id / PayPal I-… / Dodo sub_…). What cancelSubscription receives.
   subscriptionId: text('subscription_id'),
   status: text('status').notNull().default('none'),
-  // 'free' | 'pro' | 'enterprise'. Text rather than an enum so plans.ts can gain
+  // 'free' | 'pro' | 'enterprise'. Text rather than an enum so plans.config.ts can gain
   // a tier without a migration.
   plan: text('plan').notNull().default('free'),
-  // Vendor-side product/plan id, resolved from plans.ts. Kept for display and
-  // reconciliation; authority always lives in plans.ts.
+  // Vendor-side product/plan id, resolved from plans.config.ts. Kept for display and
+  // reconciliation; authority always lives in plans.config.ts.
   priceId: text('price_id'),
   currentPeriodEnd: integer('current_period_end'),            // epoch ms
   cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),

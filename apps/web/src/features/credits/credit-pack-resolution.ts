@@ -49,7 +49,7 @@ export function resolveCreditPack(env: BillingEnv, pack: CreditPack, provider: P
   if (provider === 'paypal' && productId.startsWith('P-')) {
     return {
       ok: false,
-      reason: `The PayPal product id for the "${pack.id}" credit pack must not start with "P-" (that is a subscription plan id); plans.ts has "${productId}".`,
+      reason: `The PayPal product id for the "${pack.id}" credit pack must not start with "P-" (that is a subscription plan id); plans.config.ts has "${productId}".`,
     }
   }
 

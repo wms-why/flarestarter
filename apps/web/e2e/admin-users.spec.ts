@@ -1,5 +1,7 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import { execSync } from 'node:child_process'
+import path from 'node:path'
+import { resolveDbName } from '../scripts/db-name.mjs'
 
 /**
  * Visual sweep for the admin user-management page (Phase 2).
@@ -24,6 +26,18 @@ import { execSync } from 'node:child_process'
 const ADMIN = { email: 'admin@example.com', password: 'password12345', name: 'Admin' }
 const SHOTS = 'e2e/screenshots'
 
+/**
+ * D1 库名从 `wrangler.jsonc` 读，不在用例里写死。
+ *
+ * `pnpm e2e` 的 cwd 是 `apps/web`（`playwright test` 在包的根目录跑），所以这两条
+ * 路径就是包内配置；下游 fork 把库名改成自己的名字后，这条 SQL 仍然打在**真库**上，
+ * 而不是一个硬编码的模板库名。
+ */
+const DB_NAME = resolveDbName({
+  wranglerPath: path.resolve('wrangler.jsonc'),
+  packagePath: path.resolve('package.json'),
+})
+
 async function loginAsAdmin(context: BrowserContext, baseURL: string) {
   const origin = baseURL.replace(/\/$/, '')
   // Sign up (ignore "already exists" on reruns).
@@ -33,7 +47,7 @@ async function loginAsAdmin(context: BrowserContext, baseURL: string) {
   })
   // Dev shortcut: mark verified in local D1 so sign-in is allowed.
   execSync(
-    `npx wrangler d1 execute flarestarter-db --local --command ` +
+    `npx wrangler d1 execute ${DB_NAME} --local --command ` +
       `"UPDATE user SET email_verified = 1 WHERE email = '${ADMIN.email}'"`,
     { stdio: 'ignore' },
   )

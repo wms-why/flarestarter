@@ -62,7 +62,7 @@ const GLOBAL_PARAMS: Params = { app: APP_NAME }
  * 把一个文案模板里的 `{var}` 替换成参数值。
  *
  * 独立成函数（而不是只存在于 `translate()` 里）是因为还有一类文案不走 i18n 字典
- * 却同样要嵌品牌名——例如套餐的 `LocalizedText`（`features/billing/plans.ts`）。
+ * 却同样要嵌品牌名——例如套餐的 `LocalizedText`（`features/billing/plans.config.ts`）。
  * 让它们调用 `translate()` 是不行的（那个函数的入参是完整的 `Dict`），而各自再实现
  * 一遍替换则会让 `{app}` 的语义分叉。
  *

@@ -166,7 +166,7 @@ export function createWaffoProvider(env: WaffoEnv): PaymentProvider {
       const metadata = (data.orderMetadata ?? {}) as Record<string, string | undefined>
       const userId = metadata.userId ?? (typeof data.merchantProvidedBuyerIdentity === 'string' ? data.merchantProvidedBuyerIdentity : null)
       const productId = typeof data.productId === 'string' ? data.productId : null
-      // Resolve the tier from the product id (plans.ts is the authority), not
+      // Resolve the tier from the product id (plans.config.ts is the authority), not
       // from metadata.plan — the latter is echoed back from what we wrote at
       // checkout and must never be able to name a tier on its own.
       const plan = tierForProduct('waffo', productId)?.id ?? null

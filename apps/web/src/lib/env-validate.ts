@@ -286,7 +286,7 @@ export interface EnvReport {
  * Validate raw env. Returns hard `errors` (block startup) and soft `warnings`.
  *
  * `extra.configuredProviders` is the list of vendors that have at least one
- * product id in plans.ts. It is injected rather than imported so this stays a
+ * product id in plans.config.ts. It is injected rather than imported so this stays a
  * pure function (node-tested, no cloudflare:workers in its module graph); see
  * `assertEnvOnce` for the caller that supplies it.
  */
@@ -303,7 +303,7 @@ export function validateEnv(
   const warnings: string[] = []
   const has = (k: string) => typeof raw[k] === 'string' && raw[k]!.trim() !== ''
 
-  // (No "no product ids" warning: product ids moved into plans.ts, a TS module
+  // (No "no product ids" warning: product ids moved into plans.config.ts, a TS module
   // this pure validator deliberately does not import. The registry reports an
   // unconfigured tier on the checkout page instead, where the operator sees it.)
 
@@ -360,7 +360,7 @@ export function validateEnv(
     // and silently granted nothing, because their price id cannot be resolved
     // back to a tier. This is the one misconfiguration worth shouting about.
     if (configured && !configured.includes(id)) {
-      warnings.push(`Billing provider "${id}" is fully configured but plans.ts has no product ids for it — checkout will be unavailable and any sale would grant no entitlement. Fill productIds in src/features/billing/plans.ts.`)
+      warnings.push(`Billing provider "${id}" is fully configured but plans.config.ts has no product ids for it — checkout will be unavailable and any sale would grant no entitlement. Fill productIds in src/features/billing/plans.config.ts.`)
     }
   }
 

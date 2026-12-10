@@ -290,7 +290,7 @@ export function createDodoProvider(env: DodoEnv, fetchImpl: FetchLike = fetch): 
           return { eventId, providerId: 'dodo' as const, userId, type: 'credits.purchased', packId: classified.pack.id, paymentRef }
         }
         // Metadata is echoed back from what WE wrote at checkout, so it is a
-        // hint, not authority: the product-id lookup (derived from plans.ts)
+        // hint, not authority: the product-id lookup (derived from plans.config.ts)
         // wins and metadata is only the fallback for an unconfigured product.
         const plan = tierForProduct('dodo', productId)?.id ?? asPlan(metadata.plan) ?? null
         return { ...base, type, plan: plan === 'free' ? 'pro' : plan, productId, paymentRef }

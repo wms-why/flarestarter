@@ -1,7 +1,7 @@
 /**
  * Credit packs — the pure, client-importable side of "buy credits".
  *
- * Mirrors `plans.ts` for subscription tiers: one file answers "which pack
+ * Mirrors `plans.config.ts` for subscription tiers: one file answers "which pack
  * exists, how many credits, how much, and which vendor sells it under which
  * product id". An empty string means "this vendor has no product for this
  * pack yet" (the button disappears rather than erroring).
@@ -13,9 +13,9 @@
 import type { Locale } from '@/features/i18n/locale'
 import { PROVIDER_IDS, type ProviderId } from '@/lib/billing-providers'
 
-/** Localized copy, same shape as `plans.ts`'s `LocalizedText` (kept local so the
+/** Localized copy, same shape as `plans.config.ts`'s `LocalizedText` (kept local so the
  *  pack module stays self-contained and client-importable without pulling in
- *  `plans.ts`). */
+ *  `plans.config.ts`). */
 export type LocalizedText = Record<Locale, string>
 
 export interface CreditPack {

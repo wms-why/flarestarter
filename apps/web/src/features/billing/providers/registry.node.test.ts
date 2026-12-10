@@ -117,7 +117,7 @@ describe('disabledProviderReason', () => {
 
 describe('resolvePurchase — the single authority both paths share', () => {
   // A provider that is switched on and fully configured, but with products in
-  // plans.ts. Built as a local tier so this test does not depend on the shipped
+  // plans.config.ts. Built as a local tier so this test does not depend on the shipped
   // (empty) config staying empty.
   const tierWith = (productIds: Record<string, string>) =>
     ({ id: 'pro', name: { en: 'Pro', zh: 'Pro' }, summary: { en: '', zh: '' }, featured: true,

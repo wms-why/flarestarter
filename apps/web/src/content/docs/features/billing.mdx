@@ -4,7 +4,7 @@ title: "计费与订阅"
 
 五种支付服务商(Stripe / Waffo / Creem / PayPal / Dodo Payments)可任意组合启停,档位与商品 ID 全部收敛在一个配置文件里,webhook 幂等落库、套餐门控、扣款失败(dunning)站内提示。本页讲**档位配置**、**支付商开关**、**webhook 处理**与**权益模型**。
 
-## 一个文件决定全部:`features/billing/plans.ts`
+## 一个文件决定全部:`features/billing/plans.config.ts`
 
 档位、价格、功能点、以及**每家支付服务商在每个周期上的商品 ID**,都写在这一个纯数据模块里。改完这一处,定价页、结账页、服务端商品校验、webhook 档位反查全部同步——组件里没有任何硬编码的档位或价格。
 
@@ -41,8 +41,8 @@ BILLING_PROVIDERS=stripe,waffo
 ```
 
 - **未设置或为空 = 各家全开**,但每家仍各自受密钥门控。这样「配了 Creem 密钥却忘了配开关」不会静默失效;真正关闭某一家,就把它的 id 从列表里删掉。
-- 注意区分两个概念:定价页的 **logo 条**只反映开关(「我们接受哪些支付方式」),而**结账页的按钮**是开关 ∩ 密钥 ∩ 商品 ID 三者交集(「现在点什么真能付」)。所以全新克隆的部署会在 logo 条上看到全部五家、而在结账页看到零家——这是设计如此,填完 `plans.ts` 商品 ID 后即一致。
-- 一个服务商要真正出现在结账页,必须同时满足三条:①在 `BILLING_PROVIDERS` 里 ②该家密钥齐全 ③`plans.ts` 里该档该周期的 `productIds[id]` 非空。
+- 注意区分两个概念:定价页的 **logo 条**只反映开关(「我们接受哪些支付方式」),而**结账页的按钮**是开关 ∩ 密钥 ∩ 商品 ID 三者交集(「现在点什么真能付」)。所以全新克隆的部署会在 logo 条上看到全部五家、而在结账页看到零家——这是设计如此,填完 `plans.config.ts` 商品 ID 后即一致。
+- 一个服务商要真正出现在结账页,必须同时满足三条:①在 `BILLING_PROVIDERS` 里 ②该家密钥齐全 ③`plans.config.ts` 里该档该周期的 `productIds[id]` 非空。
 - 判定只有一处:`providers/registry.ts` 的 `resolvePurchase(env, tier, interval, provider)`。**结账页渲染按钮和 `startCheckout` 建会话调用的是同一个函数**,所以「页面上能点的按钮」和「点了真能付」不可能不一致——包括 PayPal 的 `P-` 前缀校验,它同时作用在两条路径上(否则页面会画出一个必然报错的按钮)。`startCheckout` 仍是安全边界:客户端传来的 `provider` 会被重新判定一次。
 
 | 服务商 | 所需变量(全部 `wrangler secret put`) | 非密钥变量 |
@@ -58,7 +58,7 @@ BILLING_PROVIDERS=stripe,waffo
 `env-validate.ts` 在启动时对两种情况给出提示:
 
 - **在 `BILLING_PROVIDERS` 里但密钥不全** → warn。这类错误的症状是「按钮不见了」而不是报错,不主动提示就只能等第一个付不了款的客户。
-- **密钥齐全但 `plans.ts` 里一个商品 ID 都没有** → warn,并且措辞很重。因为这是唯一会导致**「顾客付了钱却什么都没拿到」**的故障:webhook 验签正常、定价页正常渲染,只是 `tierForProduct` 反查不出档位。webhook 侧还会再打一条 `console.error` 点名是哪个商品 ID 对不上。
+- **密钥齐全但 `plans.config.ts` 里一个商品 ID 都没有** → warn,并且措辞很重。因为这是唯一会导致**「顾客付了钱却什么都没拿到」**的故障:webhook 验签正常、定价页正常渲染,只是 `tierForProduct` 反查不出档位。webhook 侧还会再打一条 `console.error` 点名是哪个商品 ID 对不上。
 
 半套凭据(只配了 key 没配 secret)是**硬错误**,与 OAuth 的处理一致——但**只在 `BILLING_PROVIDERS` 列出了该家时才判定**。开关未设等于「各家全开、各自受密钥门控」,无条件判定会让一个几个月前随手设过 `CREEM_API_KEY`、从未启用 Creem 的部署直接启动崩溃,正好违反本仓库的优雅降级约定。
 
@@ -119,7 +119,7 @@ Stripe / Dodo / Creem 允许预创建 customer（Dodo 预建是为了开客户�
 
 ## Webhook 处理
 
-适配器把各厂商的事件归一成同一套领域事件(`subscription.upserted` / `subscription.deleted` / `purchase.completed` / `purchase.refunded` / `payment.failed` / `ignored`),落库时幂等(`processed_webhook_events` 去重)。档位不由事件自报,而是用**商品 ID 反查 `plans.ts`**(`tierForProduct`),所以客户端无法指定自己买了什么。
+适配器把各厂商的事件归一成同一套领域事件(`subscription.upserted` / `subscription.deleted` / `purchase.completed` / `purchase.refunded` / `payment.failed` / `ignored`),落库时幂等(`processed_webhook_events` 去重)。档位不由事件自报,而是用**商品 ID 反查 `plans.config.ts`**(`tierForProduct`),所以客户端无法指定自己买了什么。
 
 | 领域事件 | 处理 |
 |---|---|
@@ -151,6 +151,6 @@ Stripe / Dodo / Creem 允许预创建 customer（Dodo 预建是为了开客户�
 2. 在 `providers/catalog.ts` 加一条元数据(显示名、logo、取消语义、所需密钥);
 3. 在 `providers/registry.ts` 的 `getBillingProvider` 加一个 case,并在 `hasRequiredSecrets` 补密钥门控;
 4. 建一个 `src/routes/api/webhooks/<id>.ts`,一行 `createWebhookHandler('<id>')`;
-5. 在 `plans.ts` 填上该家商品 ID,在 `BILLING_PROVIDERS` 里加上 id。
+5. 在 `plans.config.ts` 填上该家商品 ID,在 `BILLING_PROVIDERS` 里加上 id。
 
 UI 侧不需要任何改动:定价页 logo 条与结账页按钮都是从 `catalog.ts` 驱动的。

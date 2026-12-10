@@ -145,7 +145,7 @@ describe('tier lookup', () => {
 describe('hasCheckout', () => {
   test('is false when every product id for that interval is empty', () => {
     // The shipped config has no vendor products configured yet, so no tier has
-    // a live checkout until a forker fills in plans.ts.
+    // a live checkout until a forker fills in plans.config.ts.
     for (const tier of planTiers) {
       expect(hasCheckout(tier, 'monthly')).toBe(false)
       expect(hasCheckout(tier, 'yearly')).toBe(false)
@@ -157,7 +157,7 @@ describe('tierForProduct', () => {
   test('resolves a configured product id back to its tier', () => {
     const id = PRO_TIER.monthly.productIds.stripe
     // With the shipped (empty) config nothing resolves; assert the shape rather
-    // than a value that would need rewriting every time someone fills plans.ts.
+    // than a value that would need rewriting every time someone fills plans.config.ts.
     expect(tierForProduct('stripe', id)).toBe(id ? PRO_TIER : undefined)
     expect(tierForProduct('stripe', null)).toBeUndefined()
     expect(tierForProduct('stripe', '')).toBeUndefined()
@@ -195,7 +195,7 @@ describe('provider catalog', () => {
 describe('configuredProviders', () => {
   test('the shipped config has no products, so no vendor is configured', () => {
     // This is the state a fresh clone is in, and the one `env-validate` warns
-    // about when a provider’s secrets are set but plans.ts was never filled in.
+    // about when a provider’s secrets are set but plans.config.ts was never filled in.
     expect(configuredProviders()).toEqual([])
     expect(configuredProductIds('stripe')).toEqual([])
   })

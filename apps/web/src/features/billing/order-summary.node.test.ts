@@ -66,7 +66,7 @@ describe('buildOrderSummary', () => {
     expect(summary.alternate?.savingsPct).toBe(17) // 39*12=468 vs 390
   })
 
-  test('the summary never disagrees with plans.ts about what is purchasable', () => {
+  test('the summary never disagrees with plans.config.ts about what is purchasable', () => {
     // Guards the invariant the checkout route depends on: it redirects away when
     // hasCheckout is false, so a summary must never be rendered for a tier with
     // no configured products.

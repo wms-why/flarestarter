@@ -46,7 +46,9 @@ export function normalizeRepoUrl(raw: string): string {
 /**
  * 仓库链接；`''` 表示「本站不展示仓库链接」。
  *
- * 怎么表达「隐藏」：把 `APP_GITHUB_URL` 设成 `-`（或任何 `none` / `off` 之类）。
+ * 怎么表达「隐藏」：把 `APP_GITHUB_URL` 设成 `-`——**只有这一个哨兵**。`none` /
+ * `off` / `--` 之类都不会被当成隐藏，`normalizeRepoUrl()` 会把它们原样当一个字面
+ * 地址渲染（`brand.node.test.ts` 把这条钉住了）。
  * 为什么不用空串——`vite.config.ts` 的 `read()` 把空白当**未配置**（那正是它
  * 兜回模板默认值的方式），所以空串无法表达「故意没有仓库」；而 `define` 一定会
  * 内联出一个字符串字面量，`-` 是唯一既非空、又明确不是 URL 的写法。

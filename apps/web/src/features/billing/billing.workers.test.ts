@@ -643,7 +643,7 @@ describe('8b. Activation is claimed at most once per row', () => {
 
   test('a row whose status is already active but whose plan never resolved still activates', async () => {
     // Reachable in production: the first event's product id was missing from
-    // plans.ts, so the row was written `active` + `free`. The guard must key on
+    // plans.config.ts, so the row was written `active` + `free`. The guard must key on
     // "is this row entitled" (status AND plan), not status alone — otherwise the
     // later event that finally resolves the plan would silently grant access
     // without ever firing the activation hook.
@@ -1283,11 +1283,11 @@ describe('17. cancelSubscriptionForUser records intent, never a terminal state',
 })
 
 // ---------------------------------------------------------------------------
-// 18. A product id that is not in plans.ts must never silently grant nothing.
+// 18. A product id that is not in plans.config.ts must never silently grant nothing.
 // ---------------------------------------------------------------------------
 describe('18. an unresolvable product id is refused, not silently downgraded', () => {
   const cid = () => `cus_orph_${crypto.randomUUID().slice(0, 8)}`
-  test('a subscription whose price id is absent from plans.ts keeps the existing plan', async () => {
+  test('a subscription whose price id is absent from plans.config.ts keeps the existing plan', async () => {
     const db = createDb(env.DB)
     const userId = `orphan-${crypto.randomUUID()}`
     const customerId = cid()

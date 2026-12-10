@@ -47,7 +47,7 @@ test('half a Turnstile pair is an error; a full pair is fine', () => {
 test('Stripe key without webhook secret is an error', () => {
   const r = validateEnv({ ...ok, STRIPE_SECRET_KEY: 'sk_test' })
   expect(r.errors).toEqual([expect.stringContaining('STRIPE_WEBHOOK_SECRET')])
-  // Product ids now live in plans.ts, so there is no env-side price-id warning.
+  // Product ids now live in plans.config.ts, so there is no env-side price-id warning.
   expect(r.warnings).toEqual([])
 })
 

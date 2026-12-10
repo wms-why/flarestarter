@@ -6,7 +6,7 @@ export interface CheckoutInput {
   userEmail: string
   /** Provider-side customer id, when one exists. `null` for PayPal, which has none. */
   customerId: string | null
-  /** Vendor product/plan id, resolved from `plans.ts` before we get here. */
+  /** Vendor product/plan id, resolved from `plans.config.ts` before we get here. */
   productId: string
   mode: 'subscription' | 'payment'
   /**

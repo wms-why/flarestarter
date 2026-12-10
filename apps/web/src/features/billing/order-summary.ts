@@ -15,7 +15,7 @@ const BILLING_DICTS: Record<Locale, BillingDict> = { en: billingEn, zh: billingZ
  *
  * Splitting this out keeps the pricing math testable without a router, a DB, or
  * a React tree — and guarantees the price shown is the price that was charged,
- * because both come from the same `plans.ts` lookup.
+ * because both come from the same `plans.config.ts` lookup.
  */
 export interface OrderSummary {
   tierId: string

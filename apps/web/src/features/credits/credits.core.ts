@@ -50,7 +50,7 @@ export function periodKeyFor(now: number): string {
 /**
  * Monthly grant for a plan, read from the plan tier itself.
  *
- * `plans.ts` is the single source of truth for how many credits a plan grants —
+ * `plans.config.ts` is the single source of truth for how many credits a plan grants —
  * the number lives on the tier (`credits.monthlyGrant`) next to its name and
  * price, so this slice must not keep a second copy of it.
  */

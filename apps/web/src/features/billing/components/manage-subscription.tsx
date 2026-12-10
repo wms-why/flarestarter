@@ -30,7 +30,7 @@ export function ManageSubscription({
   const [cancelRequested, setCancelRequested] = useState(false)
   const isPaid = plan !== 'free'
   const providerMeta = provider && isProviderId(provider) ? PROVIDER_CATALOG[provider] : null
-  // Plan name comes from plans.ts so the badge can never disagree with the card
+  // Plan name comes from plans.config.ts so the badge can never disagree with the card
   // the buyer clicked.
   const planName = localize(tierById(plan)?.name ?? { en: plan, zh: plan }, locale)
 

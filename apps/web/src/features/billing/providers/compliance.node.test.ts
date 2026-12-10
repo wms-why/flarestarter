@@ -39,7 +39,7 @@ const ENTERPRISE_PRODUCT: Record<ProviderId, string> = {
 }
 
 /**
- * Register the enterprise product ids in `plans.ts` for the duration of the
+ * Register the enterprise product ids in `plans.config.ts` for the duration of the
  * suite. The shipped template leaves every product id blank (they are per
  * deployment), so `tierForProduct` would resolve nothing without this.
  */
@@ -47,7 +47,7 @@ const registered: { provider: ProviderId; previous: string | undefined }[] = []
 
 function registerEnterpriseProducts(): void {
   const tier = planTiers.find((t) => t.id === 'enterprise')
-  if (!tier) throw new Error('plans.ts has no enterprise tier')
+  if (!tier) throw new Error('plans.config.ts has no enterprise tier')
   // `planTiers` is `as const`; the product-id map is mutable at runtime (the
   // credits tests patch pack ids the same way).
   const ids = tier.monthly.productIds as Record<ProviderId, string | undefined>

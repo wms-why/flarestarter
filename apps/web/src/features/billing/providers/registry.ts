@@ -145,7 +145,7 @@ export function getEnabledProviderIds(env: BillingEnv): ProviderId[] {
 
 /**
  * Providers that can actually sell this tier at this interval: live in the
- * registry **and** have a non-empty product id for that cell in `plans.ts`.
+ * registry **and** have a non-empty product id for that cell in `plans.config.ts`.
  *
  * This is the single check behind the checkout buttons, and it is re-run on the
  * server before any session is created — the page's rendering of it is a
@@ -199,7 +199,7 @@ export function resolvePurchase(
   if (provider === 'paypal' && !isSubscriptionPlanId(productId)) {
     return {
       ok: false,
-      reason: `PayPal plan id for ${tier.id} must start with "P-" (a subscription plan id), but plans.ts has "${productId}".`,
+      reason: `PayPal plan id for ${tier.id} must start with "P-" (a subscription plan id), but plans.config.ts has "${productId}".`,
     }
   }
   return { ok: true, productId }

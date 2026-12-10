@@ -430,16 +430,16 @@ export async function applyDomainEvent(
   }
 
   if (event.type === 'subscription.upserted') {
-    // 档位来自事件本身（由 provider 用 plans.ts 反查商品 ID 得到），查不到就沿用行上的值。
+    // 档位来自事件本身（由 provider 用 plans.config.ts 反查商品 ID 得到），查不到就沿用行上的值。
     const plan = event.plan ?? row.plan
-    // 查不到商品 ID 说明 plans.ts 与商家后台对不上——顾客已经在扣款,但我们无法确定
+    // 查不到商品 ID 说明 plans.config.ts 与商家后台对不上——顾客已经在扣款,但我们无法确定
     // 他买的是哪一档。这绝不能静默:不授权是对的(宁可让运营发现,也不能按错的档位放行),
     // 但必须喊出来,否则就是一个「付了钱什么都没拿到」的工单。
     // env-validate 会在启动时对「一个商品 ID 都没配」的情况告警;这条覆盖的是
     // 「配了、但漏了这一档」的部分配置。
     if (event.plan == null && event.productId && !isActivePro(row)) {
       log.error(
-        `${event.providerId} reported an unknown product id "${event.productId}" — it is not in plans.ts, `
+        `${event.providerId} reported an unknown product id "${event.productId}" — it is not in plans.config.ts, `
         + `so no plan was granted for user ${row.userId} (subscription ${event.subscriptionId}). `
         + 'The customer is being charged. Add the id to planTiers[].productIds.',
       )

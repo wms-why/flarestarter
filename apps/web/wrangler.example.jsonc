@@ -95,12 +95,13 @@
 		// Which billing vendors the checkout offers: "stripe", "waffo", "creem",
 		// "paypal", "dodo", comma-separated. Unset = all of them (each still
 		// secret-gated).
-		// Vendor product ids live in src/features/billing/plans.ts, not here.
+		// Vendor product ids live in src/features/billing/plans.config.ts, not here.
 		"BILLING_PROVIDERS": "",
-		// Non-secret mode switches. Blank (or anything unrecognised) = sandbox/test.
-		// The exact spelling matters and differs per vendor: WAFFO_ENV takes "prod",
-		// while CREEM_ENV / PAYPAL_ENV / DODO_ENV only treat the word "live" as
-		// production — "prod" on those silently stays in test mode.
+		// Non-secret mode switches. Blank = sandbox/test. The accepted spellings
+		// differ per vendor and are enforced at boot by src/lib/env-validate.ts:
+		// WAFFO_ENV takes "test" / "prod", while CREEM_ENV / DODO_ENV take
+		// "test" / "live" and PAYPAL_ENV "sandbox" / "live". Any other value is a
+		// boot error — a typo can no longer leave a live deployment in test mode.
 		"WAFFO_ENV": "",
 		"CREEM_ENV": "",
 		"PAYPAL_ENV": "",

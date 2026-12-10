@@ -252,7 +252,7 @@ describe('parseWebhook — payments', () => {
       providerId: 'dodo',
       userId: 'u1',
       customerId: 'cus_1',
-      // plan resolves from the metadata hint when plans.ts has no id for it.
+      // plan resolves from the metadata hint when plans.config.ts has no id for it.
       plan: 'pro',
       productId: 'pdt_lifetime',
       paymentRef: 'pay_1',
@@ -404,9 +404,9 @@ describe('parseWebhook — subscriptions', () => {
     expect(out).toMatchObject({ type: 'subscription.upserted', status: 'on_hold' })
   })
 
-  test('a subscription without metadata still resolves its plan from plans.ts by product id', async () => {
+  test('a subscription without metadata still resolves its plan from plans.config.ts by product id', async () => {
     const out = await deliver(subscription({ metadata: {} }))
-    // No product ids are configured in the shipped plans.ts, so the hint-free
+    // No product ids are configured in the shipped plans.config.ts, so the hint-free
     // lookup yields null rather than guessing a tier.
     expect(out).toMatchObject({ type: 'subscription.upserted', userId: null, plan: null, productId: 'pdt_pro' })
   })
