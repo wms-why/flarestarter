@@ -44,6 +44,10 @@ export const copyLoaders = {
     en: () => import('@/features/admin/i18n/en').then((m) => m.en),
     zh: () => import('@/features/admin/i18n/zh').then((m) => m.zh),
   },
+  rust: {
+    en: () => import('@/features/rust/i18n/en').then((m) => m.en),
+    zh: () => import('@/features/rust/i18n/zh').then((m) => m.zh),
+  },
 } as const
 
 export type CopyId = keyof typeof copyLoaders

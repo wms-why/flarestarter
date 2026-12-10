@@ -1,36 +1,46 @@
+/**
+ * Boot preferences: what the root route needs before it can render, in one round
+ * trip.
+ *
+ * Two rules govern this module.
+ *
+ * **One server fn, not two.** The root loader used to await `getPreferences()`
+ * and then `getOptionalUser()` — a request waterfall in front of *every* page.
+ * `getBootState()` answers both in one RPC (and internally reads the session
+ * only once), so the shell waits for a single hop.
+ *
+ * **Only public flags in the payload.** `creditsEnabled` is safe to hand to any
+ * visitor; the Rust core switch is *not* (its very existence is information about
+ * the deployment). `adminFlags` therefore comes back populated only for a
+ * verified admin, and `{ rustEnabled: false }` for everyone else. Never widen this
+ * to `resolvePublicFlags` + a raw env read "for convenience".
+ *
+ * The body lives in `boot-state.server.ts`; this module is the client-visible
+ * shell of the server fn (the root route imports it from a browser bundle).
+ */
 import { createServerFn } from '@tanstack/react-start'
-import { getCookie } from '@tanstack/react-start/server'
-
-export interface Preferences {
+import type { AdminFlags, PublicFlags } from '@/lib/features'
+import type { SessionUser } from '@/features/auth/readUser.server'
+export interface BootState {
   theme: 'light' | 'dark'
-  /** 积分系统总开关（CREDITS_ENABLED）。放在这个 server fn 里返回，是因为
-   *  __root 路由同时打进客户端包——在 loader 里直接 import `@/lib/env` 会把
-   *  `cloudflare:workers` 拉进浏览器构建。 */
-  creditsEnabled: boolean
-  /** Rust core 总开关（RUST_CORE_ENABLED）。与 creditsEnabled 同理放在这里：
-   *  __root 打进客户端包，loader 里不能直接 import `@/lib/env`。 */
-  rustEnabled: boolean
-  /** true = 用户显式选过主题（cookie 在）；false = theme 只是服务端回退值，
-   *  客户端应继续跟随系统（boot script / next-themes system），谁也不许把回退值固化成 cookie。 */
   themeFromCookie: boolean
+  user: SessionUser | null
+  publicFlags: PublicFlags
+  adminFlags: AdminFlags
 }
 
-export const getPreferences = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<Preferences> => {
-    // Theme resolution: explicit cookie > system preference > dark (brand default).
-    // The server only sees the cookie; for cookie-less visitors a pre-paint inline
-    // script in __root flips to light when `prefers-color-scheme: light` — so the
-    // SSR fallback here stays dark and first-time visitors follow their OS.
-    const cookie = getCookie('theme')
-    const themeFromCookie = cookie === 'light' || cookie === 'dark'
-    const { env } = await import('@/lib/env')
-    const { isCreditsEnabled } = await import('@/features/credits/credits-switch')
-    const { isRustEnabled } = await import('@/features/rust/rust-switch')
-    return {
-      theme: cookie === 'light' ? 'light' : 'dark',
-      themeFromCookie,
-      creditsEnabled: isCreditsEnabled(env),
-      rustEnabled: isRustEnabled(env),
-    }
+/**
+ * Everything the root route renders with: theme cookie, session user, and the
+ * two flag sets (public for everyone, admin-only for verified admins).
+ *
+ * This is the only flag-bearing boot RPC. A layout that needs `creditsEnabled`
+ * gets it from its own context fn (`getAppContext` for `/app`, `getAdminContext`
+ * for `/admin`), which keeps "one layout, one round trip" without adding a
+ * second public-flags endpoint.
+ */
+export const getBootState = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<BootState> => {
+    const { readBootState } = await import('./boot-state.server')
+    return readBootState()
   },
 )

@@ -1,16 +1,21 @@
 /**
  * Credits admin server fns — account listing, ledger inspection and manual
- * adjustments. All gated by `assertCreditsAdmin` (admin role *and* the
- * `CREDITS_ENABLED` switch; 404 for non-admins so the console stays invisible),
- * matching the rest of `src/features/admin`.
+ * adjustments.
+ *
+ * Every fn declares `.middleware([adminMiddleware, requireFeature('credits')])`:
+ * admin role *and* the `CREDITS_ENABLED` switch, 404 for anyone else so the
+ * console stays invisible. The order is fixed and is checked by an AST gate —
+ * `adminMiddleware` first, because answering "feature off" to a non-admin would
+ * confirm that the deployment has a credits system.
  *
  * Written in a separate module so vendor SDKs and `@/lib/env` stay out of any
  * route file that imports these.
  */
 import { createServerFn } from '@tanstack/react-start'
+import { z } from 'zod'
 import { count, desc, eq, or, sql } from 'drizzle-orm'
 import { clampPage, clampPageSize } from '@/features/admin/params'
-import { assertAdmin } from '@/features/admin/assert-admin.server'
+import { adminMiddleware, requireFeature } from '@/server/middleware'
 import { user } from '@/features/auth/auth.schema'
 import { creditAccount, creditLedger } from './credits.schema'
 import { grantCredits } from './credits.server'
@@ -39,34 +44,28 @@ export interface AdminCreditLedgerRow {
 }
 
 /**
- * Gate for every admin credits handler: admin role **and** the credits switch.
+ * The gate every handler in this module declares: admin role **and** the
+ * `CREDITS_ENABLED` switch.
  *
- * Ordered deliberately — `assertAdmin` first so a non-admin still gets a 404
- * rather than learning whether the deployment has credits turned on.
+ * `adminMiddleware` first (a non-admin gets 404 without learning whether this
+ * deployment runs credits at all), then `requireFeature('credits')` (the switch
+ * is off → the endpoint does not exist). `src/architecture.node.test.ts` checks
+ * both the presence and that ordering on every server fn in this file, which is
+ * why the middleware is spelled out on each declaration instead of hidden in a
+ * local factory.
  *
- * The switch check is not redundant with the route loader: `/admin/credits`
- * 404s when credits are off, but these server fns are separate endpoints. With
- * the switch off the operator has removed the feature; an admin console that
- * still answers ledger queries (or accepts manual adjustments) contradicts that.
+ * Declared rather than inlined in each handler on purpose: the `/admin/credits`
+ * route loader is not a boundary, and a handler that forgot the check would
+ * still compile.
  */
-async function assertCreditsAdmin(): Promise<{ id: string }> {
-  const admin = await assertAdmin()
-  const { assertCreditsEnabled } = await import('./credits-switch')
-  const { env } = await import('@/lib/env')
-  assertCreditsEnabled(env)
-  return admin
-}
-
 export const getAdminCredits = createServerFn({ method: 'GET' })
+  .middleware([adminMiddleware, requireFeature('credits')])
   .validator((d: { q?: string; page?: number; pageSize?: number }) => ({
     q: typeof d?.q === 'string' ? d.q.slice(0, 200) : undefined,
     page: clampPage(d?.page),
     pageSize: clampPageSize(d?.pageSize),
   }))
   .handler(async ({ data }): Promise<{ rows: AdminCreditAccountRow[]; total: number }> => {
-    // Gate every admin read ourselves rather than trusting the parent route
-    // loader — a server fn is a network endpoint and can be reached directly.
-    await assertCreditsAdmin()
     const { createDb } = await import('@/db/client')
     const db = createDb((await import('@/lib/env')).env.DB)
 
@@ -101,13 +100,13 @@ export const getAdminCredits = createServerFn({ method: 'GET' })
   })
 
 export const getAdminLedger = createServerFn({ method: 'GET' })
+  .middleware([adminMiddleware, requireFeature('credits')])
   .validator((d: { userId?: string; page?: number; pageSize?: number }) => ({
     userId: typeof d?.userId === 'string' && d.userId ? d.userId : undefined,
     page: clampPage(d?.page),
     pageSize: clampPageSize(d?.pageSize),
   }))
   .handler(async ({ data }): Promise<{ rows: AdminCreditLedgerRow[]; total: number }> => {
-    await assertCreditsAdmin()
     const { createDb } = await import('@/db/client')
     const db = createDb((await import('@/lib/env')).env.DB)
 
@@ -145,9 +144,19 @@ export const getAdminLedger = createServerFn({ method: 'GET' })
  * recorded in the note, which is the auditable truth in the ledger.
  */
 export const adjustCredits = createServerFn({ method: 'POST' })
-  .validator((d: { userId: string; delta: number; note: string }) => d)
-  .handler(async ({ data }): Promise<void> => {
-    const admin = await assertCreditsAdmin()
+  .middleware([adminMiddleware, requireFeature('credits')])
+  // Runtime shape validation, not a type-only passthrough: this endpoint mints
+  // ledger rows, so a hand-crafted POST must be rejected before it reaches the
+  // DB (`userId` was previously trusted to be a string of any shape).
+  .validator(
+    z.object({
+      userId: z.string().min(1).max(200),
+      delta: z.number(),
+      note: z.string().max(500).default(''),
+    }),
+  )
+  .handler(async ({ data, context }): Promise<void> => {
+    const admin = context.adminUser
 
     if (!Number.isFinite(data.delta) || !Number.isInteger(data.delta)) {
       throw new Error('Delta must be a whole number of credits.')

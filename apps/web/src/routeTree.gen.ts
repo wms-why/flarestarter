@@ -20,6 +20,7 @@ import { Route as DocsMdSplatRouteImport } from './routes/docs-md/$'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
 import { Route as Char123LocaleChar125IndexRouteImport } from './routes/{-$locale}/index'
 import { Route as Char123LocaleChar125AdminRouteRouteImport } from './routes/{-$locale}/admin/route'
+import { Route as Char123LocaleChar125AppRouteRouteImport } from './routes/{-$locale}/app/route'
 import { Route as Char123LocaleChar125CheckoutRouteImport } from './routes/{-$locale}/checkout'
 import { Route as Char123LocaleChar125PricingRouteImport } from './routes/{-$locale}/pricing'
 import { Route as Char123LocaleChar125PrivacyRouteImport } from './routes/{-$locale}/privacy'
@@ -101,6 +102,12 @@ const Char123LocaleChar125AdminRouteRoute =
   Char123LocaleChar125AdminRouteRouteImport.update({
     id: '/admin',
     path: '/admin',
+    getParentRoute: () => Char123LocaleChar125RouteRoute,
+  } as any)
+const Char123LocaleChar125AppRouteRoute =
+  Char123LocaleChar125AppRouteRouteImport.update({
+    id: '/app',
+    path: '/app',
     getParentRoute: () => Char123LocaleChar125RouteRoute,
   } as any)
 const Char123LocaleChar125CheckoutRoute =
@@ -218,27 +225,27 @@ const Char123LocaleChar125AdminUsersRoute =
   } as any)
 const Char123LocaleChar125AppIndexRoute =
   Char123LocaleChar125AppIndexRouteImport.update({
-    id: '/app/',
-    path: '/app/',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => Char123LocaleChar125AppRouteRoute,
   } as any)
 const Char123LocaleChar125AppAccountRoute =
   Char123LocaleChar125AppAccountRouteImport.update({
-    id: '/app/account',
-    path: '/app/account',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/account',
+    path: '/account',
+    getParentRoute: () => Char123LocaleChar125AppRouteRoute,
   } as any)
 const Char123LocaleChar125AppCreditsRoute =
   Char123LocaleChar125AppCreditsRouteImport.update({
-    id: '/app/credits',
-    path: '/app/credits',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/credits',
+    path: '/credits',
+    getParentRoute: () => Char123LocaleChar125AppRouteRoute,
   } as any)
 const Char123LocaleChar125AppProRoute =
   Char123LocaleChar125AppProRouteImport.update({
-    id: '/app/pro',
-    path: '/app/pro',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/pro',
+    path: '/pro',
+    getParentRoute: () => Char123LocaleChar125AppRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -249,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/{-$locale}/admin': typeof Char123LocaleChar125AdminRouteRouteWithChildren
+  '/{-$locale}/app': typeof Char123LocaleChar125AppRouteRouteWithChildren
   '/api/search': typeof ApiSearchRoute
   '/docs-md/$': typeof DocsMdSplatRoute
   '/docs/$': typeof DocsSplatRoute
@@ -322,6 +330,7 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/{-$locale}/admin': typeof Char123LocaleChar125AdminRouteRouteWithChildren
+  '/{-$locale}/app': typeof Char123LocaleChar125AppRouteRouteWithChildren
   '/api/search': typeof ApiSearchRoute
   '/docs-md/$': typeof DocsMdSplatRoute
   '/docs/$': typeof DocsSplatRoute
@@ -361,6 +370,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/{-$locale}/admin'
+    | '/{-$locale}/app'
     | '/api/search'
     | '/docs-md/$'
     | '/docs/$'
@@ -433,6 +443,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/{-$locale}/admin'
+    | '/{-$locale}/app'
     | '/api/search'
     | '/docs-md/$'
     | '/docs/$'
@@ -559,6 +570,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/{-$locale}/admin'
       preLoaderRoute: typeof Char123LocaleChar125AdminRouteRouteImport
+      parentRoute: typeof Char123LocaleChar125RouteRoute
+    }
+    '/{-$locale}/app': {
+      id: '/{-$locale}/app'
+      path: '/app'
+      fullPath: '/{-$locale}/app'
+      preLoaderRoute: typeof Char123LocaleChar125AppRouteRouteImport
       parentRoute: typeof Char123LocaleChar125RouteRoute
     }
     '/{-$locale}/checkout': {
@@ -703,31 +721,31 @@ declare module '@tanstack/react-router' {
     }
     '/{-$locale}/app/': {
       id: '/{-$locale}/app/'
-      path: '/app'
+      path: '/'
       fullPath: '/{-$locale}/app/'
       preLoaderRoute: typeof Char123LocaleChar125AppIndexRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125AppRouteRoute
     }
     '/{-$locale}/app/account': {
       id: '/{-$locale}/app/account'
-      path: '/app/account'
+      path: '/account'
       fullPath: '/{-$locale}/app/account'
       preLoaderRoute: typeof Char123LocaleChar125AppAccountRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125AppRouteRoute
     }
     '/{-$locale}/app/credits': {
       id: '/{-$locale}/app/credits'
-      path: '/app/credits'
+      path: '/credits'
       fullPath: '/{-$locale}/app/credits'
       preLoaderRoute: typeof Char123LocaleChar125AppCreditsRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125AppRouteRoute
     }
     '/{-$locale}/app/pro': {
       id: '/{-$locale}/app/pro'
-      path: '/app/pro'
+      path: '/pro'
       fullPath: '/{-$locale}/app/pro'
       preLoaderRoute: typeof Char123LocaleChar125AppProRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125AppRouteRoute
     }
   }
 }
@@ -753,8 +771,29 @@ const Char123LocaleChar125AdminRouteRouteWithChildren =
     Char123LocaleChar125AdminRouteRouteChildren,
   )
 
+interface Char123LocaleChar125AppRouteRouteChildren {
+  Char123LocaleChar125AppAccountRoute: typeof Char123LocaleChar125AppAccountRoute
+  Char123LocaleChar125AppCreditsRoute: typeof Char123LocaleChar125AppCreditsRoute
+  Char123LocaleChar125AppProRoute: typeof Char123LocaleChar125AppProRoute
+  Char123LocaleChar125AppIndexRoute: typeof Char123LocaleChar125AppIndexRoute
+}
+
+const Char123LocaleChar125AppRouteRouteChildren: Char123LocaleChar125AppRouteRouteChildren =
+  {
+    Char123LocaleChar125AppAccountRoute: Char123LocaleChar125AppAccountRoute,
+    Char123LocaleChar125AppCreditsRoute: Char123LocaleChar125AppCreditsRoute,
+    Char123LocaleChar125AppProRoute: Char123LocaleChar125AppProRoute,
+    Char123LocaleChar125AppIndexRoute: Char123LocaleChar125AppIndexRoute,
+  }
+
+const Char123LocaleChar125AppRouteRouteWithChildren =
+  Char123LocaleChar125AppRouteRoute._addFileChildren(
+    Char123LocaleChar125AppRouteRouteChildren,
+  )
+
 interface Char123LocaleChar125RouteRouteChildren {
   Char123LocaleChar125AdminRouteRoute: typeof Char123LocaleChar125AdminRouteRouteWithChildren
+  Char123LocaleChar125AppRouteRoute: typeof Char123LocaleChar125AppRouteRouteWithChildren
   Char123LocaleChar125CheckoutRoute: typeof Char123LocaleChar125CheckoutRoute
   Char123LocaleChar125PricingRoute: typeof Char123LocaleChar125PricingRoute
   Char123LocaleChar125PrivacyRoute: typeof Char123LocaleChar125PrivacyRoute
@@ -765,16 +804,14 @@ interface Char123LocaleChar125RouteRouteChildren {
   Char123LocaleChar125authRegisterRoute: typeof Char123LocaleChar125authRegisterRoute
   Char123LocaleChar125authResetPasswordRoute: typeof Char123LocaleChar125authResetPasswordRoute
   Char123LocaleChar125authVerifyEmailRoute: typeof Char123LocaleChar125authVerifyEmailRoute
-  Char123LocaleChar125AppAccountRoute: typeof Char123LocaleChar125AppAccountRoute
-  Char123LocaleChar125AppCreditsRoute: typeof Char123LocaleChar125AppCreditsRoute
-  Char123LocaleChar125AppProRoute: typeof Char123LocaleChar125AppProRoute
-  Char123LocaleChar125AppIndexRoute: typeof Char123LocaleChar125AppIndexRoute
 }
 
 const Char123LocaleChar125RouteRouteChildren: Char123LocaleChar125RouteRouteChildren =
   {
     Char123LocaleChar125AdminRouteRoute:
       Char123LocaleChar125AdminRouteRouteWithChildren,
+    Char123LocaleChar125AppRouteRoute:
+      Char123LocaleChar125AppRouteRouteWithChildren,
     Char123LocaleChar125CheckoutRoute: Char123LocaleChar125CheckoutRoute,
     Char123LocaleChar125PricingRoute: Char123LocaleChar125PricingRoute,
     Char123LocaleChar125PrivacyRoute: Char123LocaleChar125PrivacyRoute,
@@ -789,10 +826,6 @@ const Char123LocaleChar125RouteRouteChildren: Char123LocaleChar125RouteRouteChil
       Char123LocaleChar125authResetPasswordRoute,
     Char123LocaleChar125authVerifyEmailRoute:
       Char123LocaleChar125authVerifyEmailRoute,
-    Char123LocaleChar125AppAccountRoute: Char123LocaleChar125AppAccountRoute,
-    Char123LocaleChar125AppCreditsRoute: Char123LocaleChar125AppCreditsRoute,
-    Char123LocaleChar125AppProRoute: Char123LocaleChar125AppProRoute,
-    Char123LocaleChar125AppIndexRoute: Char123LocaleChar125AppIndexRoute,
   }
 
 const Char123LocaleChar125RouteRouteWithChildren =

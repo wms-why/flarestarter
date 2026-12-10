@@ -22,7 +22,8 @@ const SLICE_NAMESPACES: Record<CopyId, readonly string[]> = {
   auth: ['auth'],
   billing: ['billing'],
   credits: ['credits'],
-  admin: ['admin', 'rust'],
+  admin: ['admin'],
+  rust: ['rust'],
 }
 
 const CORE_NAMESPACES = new Set(['common', 'chrome', 'errors', 'seo'])

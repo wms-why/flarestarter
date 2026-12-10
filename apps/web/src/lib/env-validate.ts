@@ -13,6 +13,7 @@
  */
 import { z } from 'zod'
 import { parseBoolSwitch } from './bool-switch'
+import { createLogger } from './logger'
 // Pure helpers in the same layer (`lib/`): importing them from
 // `@/features/email/provider` would make this module depend on a feature,
 // which is the wrong direction (lib is the base, features may import it).
@@ -391,17 +392,22 @@ export async function assertEnvOnce(
   const { env } = await import('./env')
   const raw = env as unknown as Record<string, string | undefined>
   const { errors, warnings } = validateEnv(raw, extra)
-  for (const w of warnings) console.warn(`[env] ${w}`)
+  // Boot warnings are structured lines too: an operator greps/filters Workers
+  // Logs by `scope=boot`, and a warning that only exists as prose is a warning
+  // nobody can alert on.
+  const bootLog = createLogger('boot')
+  for (const warning of warnings) bootLog.warn('env warning', { warning })
   // Deployed build (production) without a mail provider key: email verification is
   // turned off (auth.server.ts `requireEmailVerification`) and password-reset links
   // can't be delivered — an account-ownership gap. We degrade per the "missing
   // key → feature off" convention, but never silently on a real deployment.
   // `import.meta.env.PROD` is true for any built worker, false under `pnpm dev`.
   if (import.meta.env.PROD && !emailApiKey(raw)) {
-    console.warn(
-      `[env] ⚠️ ${EMAIL_API_KEY_VAR} is not set in a deployed build ` +
-        '— email verification is OFF and password-reset emails cannot be delivered. ' +
+    bootLog.warn(
+      `${EMAIL_API_KEY_VAR} is not set in a deployed build — email verification is OFF ` +
+        'and password-reset emails cannot be delivered. ' +
         `Set ${EMAIL_API_KEY_VAR} (+ EMAIL_FROM) for any real production deployment.`,
+      { key: EMAIL_API_KEY_VAR },
     )
   }
   if (errors.length) {

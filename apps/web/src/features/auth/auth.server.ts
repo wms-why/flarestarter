@@ -7,11 +7,14 @@ import * as schema from './auth.schema'
 import { sendEmail } from '@/features/email/email.server'
 import { negotiateLocale, defaultLocale, type Locale } from '@/features/i18n/locale'
 import { isAdminEmail } from '@/features/admin/is-admin'
+import { createLogger } from '@/lib/logger'
 import {
   isEmailVerificationEnabled,
   isEmailVerificationWanted,
   type EmailVerificationEnv,
 } from './email-verification'
+
+const log = createLogger('auth')
 
 export interface AuthEnv extends EmailVerificationEnv {
   BETTER_AUTH_SECRET: string
@@ -110,7 +113,14 @@ export function createAuth(authEnv: AuthEnv, db: DB) {
             // 行上确实有订阅，但该厂商的密钥已从 Worker 移除。我们无法再取消它。
             // 放行删除（不该因为一个运维配置问题把人锁在账号里），但留下明确痕迹：
             // 这笔订阅将失去对账能力，需要人工到商家后台取消。
-            console.warn(`[auth] deleting ${user.id} but ${provider.reason}. Their ${provider.storedProvider} subscription can no longer be cancelled automatically.`)
+            log.warn(
+              'deleting a user whose subscription can no longer be cancelled automatically',
+              {
+                userId: user.id,
+                reason: provider.reason,
+                storedProvider: provider.storedProvider,
+              },
+            )
             return
           }
           await cancelSubscriptionsForUser(db, (id) => provider.value.cancelSubscription(id), user.id)

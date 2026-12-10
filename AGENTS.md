@@ -36,8 +36,8 @@ pnpm workspace monorepo（`pnpm-workspace.yaml` → `apps/*`、`packages/*`）�
 - **No mock, graceful degradation:** 可选集成（email、各计费商、Turnstile、Sentry）在缺 env key 时自动关闭，保持这个行为。（Cloudflare Web Analytics 不需要 key，边缘注入。）GA4 是唯一的构建期开关：`GA_MEASUREMENT_ID` 为空时 `vite.config.ts` 把 GA loader 别名到 no-op stub，GA 代码不进 bundle。
 - **Email provider:** 只有 Flowmails（`EMAIL_FLOWMAILS_APIKEY`）；key 查找与 `EMAIL_FROM` 解析都在 `src/features/email/provider.ts`，要扩展改那里，别在调用点分支。
 - **Feature switches 同时管可见性与入口。** `CREDITS_ENABLED`（`src/features/credits/credits-switch.ts`）是模板，完整规则见 `src/content/docs/features/credits.mdx`。不可协商的最小集：
-  - 关闭时每个渲染面（路由、导航项、dashboard 卡片、账户页区块、admin 统计卡、i18n 标签）**什么都不渲染**；客户端从 `rootRoute.useLoaderData()` 读 `creditsEnabled` / `rustEnabled`，**不许 import `@/lib/env`**（会拖进 `cloudflare:workers`）。
-  - 每个 credits server fn 第一句 `assertCreditsEnabled(env)`；admin 面先 `assertAdmin()`（`@/features/admin/assert-admin.server`）再 `creditsFeatureEnabled()`，非 admin 仍是 404。隐藏按钮不是边界——server fn 是能直接调的网络端点。
+  - 关闭时每个渲染面（路由、导航项、dashboard 卡片、账户页区块、admin 统计卡、i18n 标签）**什么都不渲染**；客户端从 `rootRoute.useLoaderData()` 读 `publicFlags.creditsEnabled` / `adminFlags.rustEnabled`（后者只有 `ADMIN_EMAILS` 里的管理员才非空），**不许 import `@/lib/env`**（会拖进 `cloudflare:workers`）。
+  - 每个 credits server fn 声明 `.middleware([...])`：非 admin 面用 `requireFeature('credits')`，admin 面用 `[adminMiddleware, requireFeature('credits')]`（顺序固定，`adminMiddleware` 在前）；`src/architecture.node.test.ts` 的 AST 门禁会扫 `features/credits/**`。隐藏按钮不是边界——server fn 是能直接调的网络端点。
   - 路由关闭时 `throw notFound()`，不 redirect——被关掉的 URL 不留痕迹。
   - **数据层故意不受开关管**：webhook / 退款 / cron backfill 关闭时照样写账本，余额不会被困住。永远不要在 `credits.server.ts` 里加开关判断。
   - 新增 credits 面时：把该面补进 `credits-switch.ts` 文件头的 surface 列表，并给测试加开关关闭的用例。
@@ -50,7 +50,7 @@ pnpm workspace monorepo（`pnpm-workspace.yaml` → `apps/*`、`packages/*`）�
 
 `apps/core/flarestarter-core` 是常驻进程，不是 Worker、也不是 npm 包（它的 `package.json` 只用来暴露 `pnpm core:*` 脚本）。Worker 经 Cloudflare Tunnel 调它，`RUST_CORE_TRANSPORT` 选路：`binding`（Workers VPC）/ `http`（隧道 hostname + Access service token）/ `auto`（默认）。契约与部署见 `src/content/docs/platform/rust-core.mdx` 与 `apps/core/flarestarter-core/deploy/README.md`；crate 级规则（Turso 队列守卫、handler 幂等、密钥与 payload 不进日志、按环境分配置文件）见 `apps/core/AGENTS.md`。Worker 侧只需记三条：
 
-- **开关两侧都管。** `RUST_CORE_ENABLED` 默认关闭：`/admin/rust` 关闭时 404、导航隐藏；每个 server fn 先 `assertAdmin()` 再 `assertRustEnabled(env)`，关闭时一个字节都不签出去。规则同 `CREDITS_ENABLED`。
+- **开关两侧都管。** `RUST_CORE_ENABLED` 默认关闭：`/admin/rust` 关闭时 404、导航隐藏；每个 server fn 声明 `.middleware([adminMiddleware, requireFeature('rust')])`，关闭时一个字节都不签出去。规则同 `CREDITS_ENABLED`。
 - **签名契约有两份实现。** `src/features/rust/signature.ts` 与 `apps/core/flarestarter-core/src/auth/signature.rs` 共用同一个测试向量；改规范串必须两边一起改，否则两边一起红。查询串按原样签名，不重新编码。
 - **部署 = 本地编译 + 只上传二进制。** `cargo build --release`（架构/libc 不同就 cross-compile）后 `scp` 产物——**不要**把 VPS 当编译机：主机不装工具链、不留 `target/`，线上编译会把一次部署变成一段停机的编译窗口，还多一份编译器依赖面。命令见 `apps/core/flarestarter-core/deploy/README.md`。
 - **门禁：** `pnpm core:lint`（fmt + clippy -D warnings）与 `pnpm core:test`。

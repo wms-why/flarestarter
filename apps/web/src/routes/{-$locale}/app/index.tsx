@@ -1,32 +1,27 @@
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { Settings, Sparkles, ArrowRight, Coins } from 'lucide-react'
-import { requireUser } from '@/features/auth/middleware'
-import { getEntitlement } from '@/features/billing/middleware'
 import { useTranslation } from '@/features/i18n/provider'
 import { AppShell } from '@/components/app/app-shell'
 import { Badge } from '@/components/ui/badge'
-
-const rootRoute = getRouteApi('__root__')
 
 export const Route = createFileRoute('/{-$locale}/app/')({
   staticData: { copy: ['account', 'billing', 'credits'] },
   validateSearch: (s: Record<string, unknown>): { checkout?: string } => ({
     checkout: typeof s.checkout === 'string' ? s.checkout : undefined,
   }),
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
-  loader: async ({ params }) => {
-    const [user, ent] = await Promise.all([requireUser({ data: { locale: (params as { locale?: string }).locale } }), getEntitlement()])
-    return { user, ent }
-  },
+  // `user`, `ent` and the public flags come from the /app layout's beforeLoad —
+  // this route has no loader of its own (see app/route.tsx).
   component: AppHome,
 })
 
 function AppHome() {
-  const { user, ent } = Route.useLoaderData()
-  const { creditsEnabled } = rootRoute.useLoaderData()
+  const { user, ent, publicFlags } = Route.useRouteContext()
+  const { creditsEnabled } = publicFlags
   const { checkout } = Route.useSearch()
   const { t } = useTranslation()
-  const isPro = ent.plan === 'pro'
+  // Paid means "any plan above free" — comparing against 'pro' would label an
+  // 'enterprise' account Free in the shell.
+  const isPro = ent.plan !== 'free'
 
   return (
     <AppShell user={user} isPro={isPro} active="dashboard" crumb={t('chrome.navDashboard')} paymentFailed={ent.paymentFailed}>

@@ -1,37 +1,48 @@
 /**
  * Shared gate: authenticated admin or 404 (non-admins must not learn the admin
- * surface exists). ADMIN_EMAILS is the source of truth; the DB role is a cache
- * kept in sync on every gated access — promotion so better-auth's own admin
- * endpoints (ban/impersonate) accept env-granted admins, demotion so removing
- * an email from ADMIN_EMAILS actually revokes access (the stale DB role or a
- * cached session cookie must not keep the gate open).
+ * surface exists).
  *
- * Lives in a `.server.ts` module so both the admin server fns (middleware.ts)
- * and raw server routes (CSV exports) share the exact same gate — a weaker
- * inline check on any admin surface reopens the revocation bypass.
+ * This module is only the wiring — `env`, the request cookie and a better-auth
+ * instance. The decision itself (fresh session, `ADMIN_EMAILS` sync, demotion
+ * invalidation) lives in `assert-admin.core.ts`, which a workers test can import
+ * without dragging `@tanstack/react-start/server` into the pool.
+ *
+ * Lives in a `.server.ts` module so both the admin server fns (`middleware.ts`,
+ * via `src/server/middleware.ts`) and raw server routes (`/api/auth/$`) share the
+ * exact same gate — a weaker inline check on any admin surface reopens the
+ * revocation bypass.
  */
-import { notFound } from '@tanstack/react-router'
 import { getRequestHeader } from '@tanstack/react-start/server'
 import { env } from '@/lib/env'
 import { createDb } from '@/db/client'
-import { readUser } from '@/features/auth/readUser.server'
-import { createAuth } from '@/features/auth/auth.server'
-import { isAdminEmail } from './is-admin'
-import { syncAdminRole } from './ensure-admin'
+import { createAuth, type AuthEnv } from '@/features/auth/auth.server'
+import type { SessionUser } from '@/features/auth/readUser.server'
+import { assertAdminWith } from './assert-admin.core'
 
-export async function assertAdmin() {
-  // fresh：权限最重的面不吃 cookie 缓存——封禁/降权立即生效（普通页面保留 5 分钟缓存省 D1 读）
-  const user = await readUser({ fresh: true })
-  if (!user) throw notFound()
-  if (user.role !== 'admin' && !isAdminEmail(user.email, env.ADMIN_EMAILS)) throw notFound()
-  const sync = await syncAdminRole(createDb(env.DB), user, env.ADMIN_EMAILS)
-  if (sync === 'demoted') throw notFound() // env 已撤权：DB 角色/会话缓存只是陈迹
-  if (sync === 'promoted') {
-    // Re-read the session past the cookie cache so the refreshed cookie
-    // carries role=admin (otherwise ban/impersonate 403 until it expires).
-    const auth = createAuth(env, createDb(env.DB))
-    const cookie = getRequestHeader('cookie') ?? ''
-    await auth.api.getSession({ headers: new Headers({ cookie }), query: { disableCookieCache: true } })
-  }
-  return user
+export interface AdminGateOptions {
+  /**
+   * Request headers to authenticate with. Defaults to the current request's
+   * cookie. Raw routes pass `request.headers`; workers tests pass a session
+   * cookie they created in-process.
+   */
+  headers?: Headers
+  /**
+   * Override the auth env. Production always uses the Worker env; a workers test
+   * injects a deterministic secret/URL (and a different `ADMIN_EMAILS`) so it can
+   * exercise promotion and revocation without mutating bindings.
+   */
+  authEnv?: AuthEnv
+}
+
+/** Throws `notFound()` unless the caller is an admin in ADMIN_EMAILS. */
+export async function assertAdmin(opts: AdminGateOptions = {}): Promise<SessionUser> {
+  const authEnv = opts.authEnv ?? (env as unknown as AuthEnv)
+  const headers = opts.headers ?? new Headers({ cookie: getRequestHeader('cookie') ?? '' })
+  const db = createDb(env.DB)
+  return assertAdminWith({
+    auth: createAuth(authEnv, db),
+    db,
+    headers,
+    adminEmails: authEnv.ADMIN_EMAILS,
+  })
 }

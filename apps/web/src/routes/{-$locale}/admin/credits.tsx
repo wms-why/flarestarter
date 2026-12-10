@@ -15,7 +15,6 @@ import { AppShell } from '@/components/app/app-shell'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { fmtDateTime } from '@/lib/format-date'
 import { getAdminCredits, getAdminLedger, adjustCredits, type AdminCreditAccountRow } from '@/features/credits/admin.serverfn'
-import { creditsFeatureEnabled } from '@/features/credits/credits.serverfn'
 import { ledgerKindLabel } from '@/features/credits/ledger-label'
 
 interface CreditsAdminSearch {
@@ -36,9 +35,11 @@ export const Route = createFileRoute('/{-$locale}/admin/credits')({
     return out
   },
   loaderDeps: ({ search }) => ({ q: search.q, page: search.page, pageSize: search.pageSize, ledgerUser: search.ledgerUser }),
-  loader: async ({ deps }) => {
-    // Switched off → no admin screen, no nav entry, no URL.
-    if (!(await creditsFeatureEnabled())) throw notFound()
+  loader: async ({ deps, context }) => {
+    // Switched off → no admin screen, no nav entry, no URL. `creditsEnabled` is a
+    // public flag carried by the admin layout's context; the server fns below
+    // also carry `requireFeature('credits')`, so this is not the only gate.
+    if (!context.publicFlags.creditsEnabled) throw notFound()
     const [accounts, ledger] = await Promise.all([
       getAdminCredits({ data: { q: deps.q, page: deps.page, pageSize: deps.pageSize } }),
       deps.ledgerUser

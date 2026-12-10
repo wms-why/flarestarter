@@ -8,17 +8,28 @@
  * vendor SDKs, `cloudflare:workers`) into the browser. `createServerFn(...)`
  * keeps the handler body server-only.
  *
+ * Every fn declares `.middleware([requireFeature('credits'), authMiddleware])`
+ * (see `src/server/middleware.ts`): the routes already 404 when the switch is off,
+ * but a server fn is a network endpoint, so the gate lives here too; the auth
+ * middleware supplies `context.user` and owns the locale-preserving login
+ * redirect. `src/architecture.node.test.ts` enforces the feature gate — a new
+ * credits fn without it fails the build.
+ *
+ * The switch is *public* (`PublicFlags.creditsEnabled` in the root boot payload),
+ * so a route may read it from route context instead of asking the server.
+ *
  * Env + `createDb` are imported lazily inside each handler so the module stays
  * importable from tests and the client's type-only surface.
  */
 import { createServerFn } from '@tanstack/react-start'
-import { redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { clampPage, clampPageSize } from '@/features/admin/params'
 import { user } from '@/features/auth/auth.schema'
 import type { BillingEnv } from '@/features/billing/providers/registry'
 import type { ProviderId } from '@/features/billing/providers/catalog'
 import { localizePath, normalizeLocale } from '@/features/i18n/locale'
+import { authMiddleware, requireFeature } from '@/server/middleware'
 // Type-only imports are erased at compile time; they never reach the client bundle.
 import type { CreditAccountView } from './credits.server'
 import type { CreditLedgerRow } from './credits.schema'
@@ -32,39 +43,23 @@ export interface CreditsOverview {
   packProviderErrors: { packId: string; errors: string[] }[]
 }
 
-/**
- * Everything the credits page needs in one round trip: the account (balance +
- * period), the first ledger page, the pack catalogue, and which providers can
- * actually sell which pack.
- *
- * Every handler below asserts the switch first (`assertCreditsEnabled`): the
- * routes already 404 when it is off, but a server fn is a network endpoint, so
- * the gate has to be enforced here too, not only in the loader.
- */
-/**
- * Whether the credits feature is switched on, asked over the server-fn boundary.
- *
- * Route loaders need this, but they cannot import `@/lib/env` themselves: route
- * modules are bundled for the client too, and env pulls in `cloudflare:workers`.
- * Going through a server fn keeps the decision on the server and the client
- * bundle free of bindings.
- */
-export const creditsFeatureEnabled = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<boolean> => {
-    const { env } = await import('@/lib/env')
-    const { isCreditsEnabled } = await import('./credits-switch')
-    return isCreditsEnabled(env)
-  },
-)
+/** Locale is optional on every input (older clients omit it) but validated. */
+const localeSchema = z.string().max(35).optional()
 
 export const getCredits = createServerFn({ method: 'GET' })
-  .validator((d: { page?: number; pageSize?: number }) => ({ page: clampPage(d?.page), pageSize: clampPageSize(d?.pageSize) }))
-  .handler(async ({ data }): Promise<CreditsOverview> => {
+  .middleware([requireFeature('credits'), authMiddleware])
+  .validator(
+    z.object({
+      page: z.number().optional(),
+      pageSize: z.number().optional(),
+      locale: localeSchema,
+    }),
+  )
+  .handler(async ({ data, context }): Promise<CreditsOverview> => {
+    const page = clampPage(data.page)
+    const pageSize = clampPageSize(data.pageSize)
     const { env } = await import('@/lib/env')
-    const { assertCreditsEnabled } = await import('./credits-switch')
-    assertCreditsEnabled(env)
     const { createDb } = await import('@/db/client')
-    const { readUser } = await import('@/features/auth/readUser.server')
     const { getCreditAccount, listLedger } = await import('./credits.server')
     const { getEntitlementFor } = await import('@/features/billing/billing.server')
     const { creditPacks } = await import('./credit-packs')
@@ -75,8 +70,7 @@ export const getCredits = createServerFn({ method: 'GET' })
     } = await import('@/features/billing/providers/registry')
     const { PROVIDER_IDS } = await import('@/features/billing/providers/catalog')
 
-    const u = await readUser()
-    if (!u) throw redirect({ to: '/{-$locale}/login' })
+    const u = context.user
 
     const db = createDb(env.DB)
     const ent = await getEntitlementFor(db, u.id)
@@ -91,7 +85,7 @@ export const getCredits = createServerFn({ method: 'GET' })
 
     const now = Date.now()
     const account = await getCreditAccount(db, u.id, now, { plan, role })
-    const ledger = await listLedger(db, u.id, { page: data.page, pageSize: data.pageSize })
+    const ledger = await listLedger(db, u.id, { page, pageSize })
 
     const billingEnv = env as unknown as BillingEnv
     const available = new Set(listAvailableProviders(billingEnv).map((p) => p.id))
@@ -143,35 +137,38 @@ export const getCredits = createServerFn({ method: 'GET' })
  *
  * Returns `{ ok: false, reason: 'insufficient_credits' }` rather than throwing
  * so the page can render a specific inline message instead of a generic error.
+ *
+ * The input is only a locale (for the login redirect), and it is optional: a
+ * click on an expired session must land on the same-language login page.
  */
 export const consumeDemoCredits = createServerFn({ method: 'POST' })
-  .handler(async (): Promise<{ ok: true; balance: number } | { ok: false; reason: 'insufficient_credits' }> => {
-    const { env } = await import('@/lib/env')
-    const { assertCreditsEnabled } = await import('./credits-switch')
-    assertCreditsEnabled(env)
-    const { createDb } = await import('@/db/client')
-    const { readUser } = await import('@/features/auth/readUser.server')
-    const { consumeCredits } = await import('./credits.server')
-    const { DEMO_TASK_COST } = await import('./credits.core')
+  .middleware([requireFeature('credits'), authMiddleware])
+  .validator(z.object({ locale: localeSchema }).optional())
+  .handler(
+    async ({ context }): Promise<{ ok: true; balance: number } | { ok: false; reason: 'insufficient_credits' }> => {
+      const { env } = await import('@/lib/env')
+      const { createDb } = await import('@/db/client')
+      const { consumeCredits } = await import('./credits.server')
+      const { DEMO_TASK_COST } = await import('./credits.core')
 
-    const u = await readUser()
-    if (!u) throw redirect({ to: '/{-$locale}/login' })
+      const u = context.user
 
-    const res = await consumeCredits(
-      createDb(env.DB),
-      {
-        userId: u.id,
-        cost: DEMO_TASK_COST,
-        ref: null,
-        // One click = one charge, no dedupe target.
-        idempotencyKey: `consume:${u.id}:demo:${crypto.randomUUID()}`,
-        note: 'demo task',
-      },
-      Date.now(),
-    )
-    if (res.ok) return { ok: true, balance: res.balanceAfter }
-    return { ok: false, reason: 'insufficient_credits' }
-  })
+      const res = await consumeCredits(
+        createDb(env.DB),
+        {
+          userId: u.id,
+          cost: DEMO_TASK_COST,
+          ref: null,
+          // One click = one charge, no dedupe target.
+          idempotencyKey: `consume:${u.id}:demo:${crypto.randomUUID()}`,
+          note: 'demo task',
+        },
+        Date.now(),
+      )
+      if (res.ok) return { ok: true, balance: res.balanceAfter }
+      return { ok: false, reason: 'insufficient_credits' }
+    },
+  )
 
 /**
  * Begin a hosted checkout for one credit pack through one provider.
@@ -182,13 +179,20 @@ export const consumeDemoCredits = createServerFn({ method: 'POST' })
  * switched off, unconfigured, or not selling the pack.
  */
 export const startCreditPurchase = createServerFn({ method: 'POST' })
-  .validator((d: { packId: string; provider: string; locale?: string }) => d)
-  .handler(async ({ data }): Promise<{ url: string }> => {
+  .middleware([requireFeature('credits'), authMiddleware])
+  // `packId` / `provider` are looked up in the catalog below, but they must be
+  // *strings* first: previously the passthrough validator let an object reach
+  // `packById` and threw a TypeError instead of a clean rejection.
+  .validator(
+    z.object({
+      packId: z.string().min(1).max(200),
+      provider: z.string().min(1).max(50),
+      locale: localeSchema,
+    }),
+  )
+  .handler(async ({ data, context }): Promise<{ url: string }> => {
     const { env } = await import('@/lib/env')
-    const { assertCreditsEnabled } = await import('./credits-switch')
-    assertCreditsEnabled(env)
     const { createDb } = await import('@/db/client')
-    const { readUser } = await import('@/features/auth/readUser.server')
     const { packById } = await import('./credit-packs')
     const { resolveCreditPack } = await import('./credits.core')
     const { getBillingProvider } = await import('@/features/billing/providers/registry')
@@ -196,9 +200,8 @@ export const startCreditPurchase = createServerFn({ method: 'POST' })
     // Slice B's credit-checkout entry point (added alongside the credit webhooks).
     const { startCreditCheckout } = await import('@/features/billing/billing.server')
 
-    const u = await readUser()
+    const u = context.user
     const locale = normalizeLocale(data.locale)
-    if (!u) throw redirect({ to: '/{-$locale}/login', params: { locale } })
 
     const pack = packById(data.packId)
     if (!pack) throw new Error(`Unknown credit pack: ${data.packId}`)

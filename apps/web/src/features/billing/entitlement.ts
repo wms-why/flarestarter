@@ -1,7 +1,10 @@
 import type Stripe from 'stripe'
+import { createLogger } from '@/lib/logger'
 import { asPlan, isAtLeastTier, tierForProduct, type Plan } from './plans'
 import { classifyPurchase } from '@/features/credits/credits.core'
 import type { ProviderId } from './providers/catalog'
+
+const log = createLogger('billing:entitlement')
 
 export type { Plan }
 export interface Entitlement {
@@ -141,8 +144,8 @@ export function translateStripeEvent(event: Stripe.Event): DomainEvent {
       // renamed). Never fall through to the lifetime path here: that would grant
       // Pro to someone who paid for credits. Ignore loudly for manual reconcile.
       if (declaredKind === 'credits') {
-        console.error(
-          `[billing] Stripe checkout ${s.id} (payment_intent ${pi}) declares kind=credits `
+        log.error(
+          `Stripe checkout ${s.id} (payment_intent ${pi}) declares kind=credits `
           + `(pack ${String(s.metadata?.packId ?? 'unknown')}) but its productId `
           + `${metaProductId ? `"${metaProductId}"` : '(missing)'} matches no credit pack's configured `
           + `Stripe product id — nothing was granted. Fix creditPacks[].productIds.stripe and reconcile this payment.`,

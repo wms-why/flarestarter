@@ -5,13 +5,17 @@ import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/features/i18n/provider'
 import { fmtDateTime } from '@/lib/format-date'
-import { getRustCoreStatusFn, rustCoreEnabled } from '@/features/rust/status'
+import { getRustCoreStatusFn } from '@/features/rust/status'
 
 export const Route = createFileRoute('/{-$locale}/admin/rust')({
-  loader: async () => {
+  // Rust copy has its own slice; `admin` is inherited from the admin layout.
+  staticData: { copy: ['rust'] },
+  loader: async ({ context }) => {
     // Switched off → no page, no nav entry, no URL. A 404 (not a redirect) so a
-    // disabled feature leaves no trace, same rule as the credits screens.
-    if (!(await rustCoreEnabled())) throw notFound()
+    // disabled feature leaves no trace, same rule as the credits screens. The
+    // flag is admin-only and arrives with the admin layout's context, so this
+    // costs no extra RPC; `getRustCoreStatusFn()` re-checks it server-side.
+    if (!context.adminFlags.rustEnabled) throw notFound()
     return getRustCoreStatusFn()
   },
   component: RustCoreAdmin,

@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { redirect } from '@tanstack/react-router'
+import { authMiddleware } from '@/server/middleware'
 import type { AvatarReason } from './storage'
 
 export type UploadAvatarResult =
@@ -10,20 +10,24 @@ export type UploadAvatarResult =
  * Accept a multipart avatar upload, validate it, write it to R2, and point
  * `user.image` at the serving route. Returns a discriminated result so the
  * client maps the reason to an i18n string (rather than throwing opaque errors).
+ *
+ * `authMiddleware` resolves the caller and owns the "not signed in" branch — it
+ * redirects to the login page **with the locale** (from the `locale` cookie,
+ * since a `FormData` body carries none). Previously every handler here re-derived
+ * that redirect and dropped the prefix.
  */
 export const uploadAvatar = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
   .validator((d: FormData) => d)
-  .handler(async ({ data }): Promise<UploadAvatarResult> => {
+  .handler(async ({ data, context }): Promise<UploadAvatarResult> => {
     const { env } = await import('@/lib/env')
     const { createDb } = await import('@/db/client')
-    const { readUser } = await import('@/features/auth/readUser.server')
     const { validateAvatar } = await import('./storage')
     const { putAvatar } = await import('./storage.server')
     const { user: userTable } = await import('@/features/auth/auth.schema')
     const { eq } = await import('drizzle-orm')
 
-    const user = await readUser()
-    if (!user) throw redirect({ to: '/{-$locale}/login' })
+    const user = context.user
 
     const file = data.get('file')
     if (!(file instanceof File)) return { ok: false, reason: 'noFile' }

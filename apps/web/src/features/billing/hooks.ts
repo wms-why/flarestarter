@@ -1,9 +1,12 @@
 import { eq } from 'drizzle-orm'
 import type { DB } from '@/db/client'
 import { user } from '@/features/auth/auth.schema'
+import { createLogger } from '@/lib/logger'
 import { subscription } from './billing.schema'
 import { asPlan } from './plans'
 import type { BillingTransition } from './entitlement'
+
+const log = createLogger('billing:hooks')
 
 export interface BillingHookContext {
   db: DB
@@ -72,7 +75,7 @@ export const billingHooks: BillingHooks = {
       }
     } catch (e) {
       // Best-effort: a credit-grant failure must never fail the billing webhook.
-      console.error('[billing-hooks] credit upgrade grant failed', e)
+      log.error('credit upgrade grant failed', { error: e, userId: ctx.userId })
     }
   },
   // async onProDeactivated(ctx, reason) {
@@ -99,6 +102,6 @@ export async function runBillingHooks(db: DB, t: BillingTransition, hooks: Billi
     else if (t.kind === 'deactivated') await hooks.onProDeactivated?.(ctx, t.reason)
     else await hooks.onPaymentFailed?.(ctx)
   } catch (e) {
-    console.error('[billing-hooks] runBillingHooks failed', e)
+    log.error('runBillingHooks failed', { error: e, userId: t.userId, kind: t.kind })
   }
 }

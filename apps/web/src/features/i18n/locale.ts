@@ -1,6 +1,9 @@
 import type { Dict } from './dictionaries/en'
 import type { TranslationArgs, TranslationKey } from './keys'
 import { APP_NAME } from '@/lib/brand'
+import { createLogger } from '@/lib/logger'
+
+const missingKeyLog = createLogger('i18n')
 
 export const locales = ['en', 'zh'] as const
 export type Locale = (typeof locales)[number]
@@ -93,7 +96,9 @@ export function lookup(dict: unknown, key: string): string | undefined {
 /** 缺 key 时：生产只上报（页面回退成 key 本身，便于线上定位），开发直接抛错。
  *  静默回退是历史上最贵的坑——文案 key 拼错后只有肉眼能发现。 */
 function reportMissingKey(key: string): void {
-  console.error(`[i18n] missing translation key: ${key}`)
+  // JSON line, not prose: a missing key is a data problem that shows up as a
+  // count in Workers Logs, and the field name makes it filterable.
+  missingKeyLog.error('missing translation key', { key })
   if (import.meta.env.DEV) {
     throw new Error(
       `[i18n] missing translation key: ${key} — 修字典或去掉这个调用（DEV 下缺 key 直接抛错）`,

@@ -6,6 +6,9 @@ import { useTranslation } from '@/features/i18n/provider'
 import { AppShell } from '@/components/app/app-shell'
 
 export const Route = createFileRoute('/{-$locale}/admin/')({
+  // The credits stat cards live in this subtree (stats-cards.tsx), so the slice
+  // is declared here rather than inherited by every admin page from the layout.
+  staticData: { copy: ['credits'] },
   loader: () => getAdminStatsFn(),
   component: AdminDashboard,
 })

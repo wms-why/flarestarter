@@ -33,9 +33,12 @@ import { asPlan, tierForProduct } from '../plans'
 import type { DomainEvent } from '../entitlement'
 import { classifyPurchase } from '@/features/credits/credits.core'
 import type { CheckoutInput, PaymentProvider } from '../payment'
+import { createLogger } from '@/lib/logger'
 import { PROVIDER_CATALOG } from './catalog'
 import { verifyDodoSignature } from './dodo-signature'
 import { toEpochMs } from './shared'
+
+const log = createLogger('billing:dodo')
 
 export interface DodoEnv {
   DODO_PAYMENTS_API_KEY: string
@@ -158,7 +161,7 @@ export function createDodoProvider(env: DodoEnv, fetchImpl: FetchLike = fetch): 
       // found", "email invalid"), but it can leak internals — log the body,
       // surface only the status.
       const detail = await res.text().catch(() => '')
-      console.error(`[billing] Dodo ${init.method} ${path} failed (${res.status}): ${detail.slice(0, 500)}`)
+      log.error(`Dodo ${init.method} ${path} failed`, { status: res.status, body: detail.slice(0, 500) })
       throw new Error(`Dodo Payments ${init.method} ${path} failed (${res.status})`)
     }
     return (await res.json().catch(() => ({}))) as Record<string, unknown>
@@ -198,7 +201,7 @@ export function createDodoProvider(env: DodoEnv, fetchImpl: FetchLike = fetch): 
         })
         return readId(json.customer_id)
       } catch (err) {
-        console.error('[billing] Dodo customer pre-creation failed; checkout will create one instead', err)
+        log.warn('Dodo customer pre-creation failed; checkout will create one instead', { error: err })
         return null
       }
     },
@@ -349,7 +352,7 @@ export function createDodoProvider(env: DodoEnv, fetchImpl: FetchLike = fetch): 
       // Idempotent for webhook retries and double-clicks: an already-cancelled or
       // already-gone subscription is the desired end state, not an error.
       if (res.status === 404 || /already|not found|does not exist/i.test(detail)) return
-      console.error(`[billing] Dodo cancel ${subscriptionId} failed (${res.status}): ${detail.slice(0, 500)}`)
+      log.error(`Dodo cancel ${subscriptionId} failed`, { status: res.status, body: detail.slice(0, 500) })
       throw new Error(`Dodo Payments cancel failed (${res.status})`)
     },
   }

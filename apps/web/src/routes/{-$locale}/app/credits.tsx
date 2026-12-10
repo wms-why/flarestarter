@@ -1,14 +1,12 @@
 import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { ChevronsLeft, ChevronsRight, ChevronLeft, ChevronRight, Play } from 'lucide-react'
-import { requireUser } from '@/features/auth/middleware'
-import { getEntitlement } from '@/features/billing/middleware'
 import { useTranslation } from '@/features/i18n/provider'
 import { AppShell } from '@/components/app/app-shell'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { creditsFeatureEnabled, getCredits, consumeDemoCredits, startCreditPurchase } from '@/features/credits/credits.serverfn'
+import { getCredits, consumeDemoCredits, startCreditPurchase } from '@/features/credits/credits.serverfn'
 import { CreditBalanceCard } from '@/features/credits/components/credit-balance-card'
 import { CreditPacks } from '@/features/credits/components/credit-packs'
 import { CreditLedgerTable } from '@/features/credits/components/credit-ledger-table'
@@ -28,18 +26,17 @@ export const Route = createFileRoute('/{-$locale}/app/credits')({
     pageSize: typeof s.pageSize === 'number' ? s.pageSize : undefined,
     purchase: s.purchase === 'success' || s.purchase === 'cancel' ? s.purchase : undefined,
   }),
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps, params }) => {
+  loader: async ({ deps, context }) => {
     // Switched off → the page does not exist. 404 (not a redirect) so the URL
-    // leaves no trace of a feature the operator deliberately disabled.
-    if (!(await creditsFeatureEnabled())) throw notFound()
-    const [user, ent, credits] = await Promise.all([
-      requireUser({ data: { locale: (params as { locale?: string }).locale } }),
-      getEntitlement(),
-      getCredits({ data: { page: deps.page, pageSize: deps.pageSize } }),
-    ])
-    return { user, ent, credits }
+    // leaves no trace of a feature the operator deliberately disabled. The flag
+    // is public, so it comes from the /app layout's context — no extra RPC (and
+    // the server fns below carry `requireFeature('credits')` regardless).
+    if (!context.publicFlags.creditsEnabled) throw notFound()
+    const credits = await getCredits({
+      data: { page: deps.page, pageSize: deps.pageSize, locale: context.locale },
+    })
+    return { credits }
   },
   component: CreditsPage,
 })
@@ -51,7 +48,8 @@ function nextGrantAt(now: number): number {
 }
 
 function CreditsPage() {
-  const { user, ent, credits } = Route.useLoaderData()
+  const { user, ent } = Route.useRouteContext()
+  const { credits } = Route.useLoaderData()
   const { t, locale } = useTranslation()
   const router = useRouter()
   const search = Route.useSearch()
@@ -82,7 +80,7 @@ function CreditsPage() {
     setDemoError(null)
     setDemoDone(false)
     try {
-      const res = await consumeDemoCredits()
+      const res = await consumeDemoCredits({ data: { locale } })
       if (!res.ok) {
         setDemoError(t('credits.insufficient'))
         return
@@ -97,7 +95,7 @@ function CreditsPage() {
   }
 
   return (
-    <AppShell user={user} isPro={ent.plan === 'pro'} active="credits" crumb={t('credits.title')} paymentFailed={ent.paymentFailed}>
+    <AppShell user={user} isPro={ent.plan !== 'free'} active="credits" crumb={t('credits.title')} paymentFailed={ent.paymentFailed}>
       <div className="mb-6">
         <h1 className="page-h">{t('credits.title')}</h1>
         <p className="mt-1.5 text-[14.5px] text-fg-2">{t('credits.dashboardSub')}</p>

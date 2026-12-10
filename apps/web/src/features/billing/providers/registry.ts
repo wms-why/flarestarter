@@ -15,6 +15,7 @@
 import type { PlanTier, Interval } from '../plans'
 import { priceFor } from '../plans'
 import type { PaymentProvider } from '../payment'
+import { createLogger } from '@/lib/logger'
 import { PROVIDER_CATALOG, PROVIDER_IDS, isProviderId, type ProviderId } from './catalog'
 import { createCreemProvider } from './creem'
 import { createDodoProvider } from './dodo'
@@ -22,6 +23,8 @@ import { isSubscriptionPlanId } from './paypal'
 import { createPaypalProvider } from './paypal'
 import { createStripeProvider } from './stripe'
 import { createWaffoProvider } from './waffo'
+
+const log = createLogger('billing:providers')
 
 /** The env surface every factory reads. Kept structural so tests can pass a stub. */
 export interface BillingEnv {
@@ -127,7 +130,10 @@ export function listAvailableProviders(env: BillingEnv): PaymentProvider[] {
     try {
       out.push(getBillingProvider(env, id))
     } catch (err) {
-      console.error(`[billing] ${id} provider is enabled and configured but failed to construct`, err)
+      log.error(`${id} provider is enabled and configured but failed to construct`, {
+        error: err,
+        providerId: id,
+      })
     }
   }
   return out

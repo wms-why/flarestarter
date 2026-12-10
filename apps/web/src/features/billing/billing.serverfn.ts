@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
-import { redirect } from '@tanstack/react-router'
 import type { Interval } from './plans'
 import { PROVIDER_CATALOG, type ProviderId } from './providers/catalog'
 import { buildOrderSummary, type OrderSummary } from './order-summary'
 import { tierById, hasCheckout } from './plans'
 import { normalizeLocale, type Locale } from '@/features/i18n/locale'
+import { authMiddleware } from '@/server/middleware'
 // Type-only imports are erased at compile time, so this never reaches the client
 // bundle — unlike a value import of the registry itself.
 import type { BillingEnv } from './providers/registry'
@@ -52,8 +52,9 @@ export const getEnabledProviders = createServerFn({ method: 'GET' })
  * creating a session, so this list only decides what to *render*.
  */
 export const getCheckoutOptions = createServerFn({ method: 'GET' })
+  .middleware([authMiddleware])
   .validator((d: { tier?: string; interval?: string; provider?: string; locale?: string }) => d)
-  .handler(async ({ data }): Promise<CheckoutOptions | null> => {
+  .handler(async ({ data, context }): Promise<CheckoutOptions | null> => {
     const { env } = await import('@/lib/env')
     const { availableProvidersForTier, resolvePurchase } = await import('./providers/registry')
 
@@ -63,9 +64,9 @@ export const getCheckoutOptions = createServerFn({ method: 'GET' })
     const order = buildOrderSummary(data.tier, interval, locale)
     if (!tier || !order) return null
 
-    const { readUser } = await import('@/features/auth/readUser.server')
-    const user = await readUser()
-    if (!user) throw redirect({ to: '/{-$locale}/login', params: { locale } })
+    // `authMiddleware` already resolved the session (and redirected if absent),
+    // so this fn has no "anonymous" branch of its own to keep in sync.
+    const user = context.user
 
     const billingEnv = env as unknown as BillingEnv
     // Same authority `startCheckout` uses, so a rendered button is a working

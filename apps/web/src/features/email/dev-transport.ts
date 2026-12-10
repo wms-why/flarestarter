@@ -18,7 +18,10 @@ export interface DevTransportOptions {
 
 /** 本地/测试用：捕获邮件并把链接打印到控制台，绝不真发。
  *  redactBody：生产构建缺发信 key 的降级路径——verify/reset 链接等同账号接管
- *  凭证，不许进生产日志，只留一条可观测的告警。 */
+ *  凭证，不许进生产日志，只留一条可观测的告警。
+ *
+ *  这里是全仓**唯一**允许直接 `console.*` 的地方（`dev-transport` 的人读输出比
+ *  JSON 行有用得多）；其余代码走 `@/lib/logger` / `src/server/error-reporting`。 */
 export function createDevTransport(opts?: DevTransportOptions): DevTransport {
   const captured: SentEmail[] = []
   return {

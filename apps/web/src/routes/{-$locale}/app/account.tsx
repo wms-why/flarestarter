@@ -1,7 +1,5 @@
 import { createFileRoute, useRouter, Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
-import { requireUser } from '@/features/auth/middleware'
-import { getEntitlement } from '@/features/billing/middleware'
 import { signOut, changePassword, deleteUser } from '@/features/auth/auth.client'
 import { mapAuthError } from '@/features/auth/errors'
 import { useTranslation } from '@/features/i18n/provider'
@@ -14,24 +12,22 @@ import { Card } from '@/components/ui/card'
 import { LogOut, Trash2, Coins } from 'lucide-react'
 import { ManageSubscription } from '@/features/billing/components/manage-subscription'
 import { AvatarUploader } from '@/features/storage/components/avatar-uploader'
-import { creditsFeatureEnabled, getCredits } from '@/features/credits/credits.serverfn'
+import { getCredits } from '@/features/credits/credits.serverfn'
 import { CreditLedgerTable } from '@/features/credits/components/credit-ledger-table'
 
 export const Route = createFileRoute('/{-$locale}/app/account')({
   staticData: { copy: ['account', 'auth', 'billing', 'credits'] },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
-  loader: async ({ params }) => {
-    const [user, ent] = await Promise.all([
-      requireUser({ data: { locale: (params as { locale?: string }).locale } }),
-      getEntitlement(),
-    ])
+  // `user` / `ent` come from the /app layout's beforeLoad (app/route.tsx); this
+  // loader only adds what is page-specific.
+  loader: async ({ context }) => {
     // Skip the credits round trip entirely when the feature is switched off —
     // a hidden section must not cost a D1 read (or create a credit account for
-    // someone who will never look at it).
-    const credits = (await creditsFeatureEnabled())
-      ? await getCredits({ data: { page: 0, pageSize: 5 } })
+    // someone who will never look at it). `creditsEnabled` is a public flag, so
+    // it arrives with the layout context instead of another RPC.
+    const credits = context.publicFlags.creditsEnabled
+      ? await getCredits({ data: { page: 0, pageSize: 5, locale: context.locale } })
       : null
-    return { user, ent, credits }
+    return { credits }
   },
   component: AccountPage,
 })
@@ -61,7 +57,8 @@ function Section({
 }
 
 function AccountPage() {
-  const { user, ent, credits } = Route.useLoaderData()
+  const { user, ent } = Route.useRouteContext()
+  const { credits } = Route.useLoaderData()
   const { t, locale } = useTranslation()
   const router = useRouter()
 
@@ -111,7 +108,7 @@ function AccountPage() {
   }
 
   return (
-    <AppShell user={user} isPro={ent.plan === 'pro'} active="account" crumb={t('app.account')} paymentFailed={ent.paymentFailed}>
+    <AppShell user={user} isPro={ent.plan !== 'free'} active="account" crumb={t('app.account')} paymentFailed={ent.paymentFailed}>
       <div className="mb-6">
         <h1 className="page-h">{t('app.account')}</h1>
         <p className="mt-1.5 font-mono text-[13.5px] text-fg-3">{user.email}</p>

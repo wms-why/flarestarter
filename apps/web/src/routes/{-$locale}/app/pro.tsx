@@ -1,8 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Sparkles, Lock } from 'lucide-react'
-import { getEntitlement } from '@/features/billing/middleware'
 import { hasProAccess } from '@/features/billing/entitlement'
-import { requireUser } from '@/features/auth/middleware'
 import { useTranslation } from '@/features/i18n/provider'
 import { AppShell } from '@/components/app/app-shell'
 import { Badge } from '@/components/ui/badge'
@@ -15,11 +13,7 @@ import { Card } from '@/components/ui/card'
  * `loader: () => requirePlan('pro')()` — it redirects to /pricing. */
 export const Route = createFileRoute('/{-$locale}/app/pro')({
   staticData: { copy: ['billing'] },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
-  loader: async ({ params }) => {
-    const [user, ent] = await Promise.all([requireUser({ data: { locale: (params as { locale?: string }).locale } }), getEntitlement()])
-    return { user, ent }
-  },
+  // `user` / `ent` come from the /app layout (app/route.tsx).
   component: Pro,
 })
 
@@ -35,12 +29,13 @@ function ProContent({ text }: { text: string }) {
 }
 
 function Pro() {
-  const { user, ent } = Route.useLoaderData()
+  const { user, ent } = Route.useRouteContext()
   const { t } = useTranslation()
-  // feature gate: paid Pro OR admin; the topbar badge stays on ent.plan (billing truth)
+  // feature gate: paid plan OR admin; the topbar badge stays on ent.plan (billing truth)
   const unlocked = hasProAccess(user.role, ent)
+  // `!== 'free'`, not `=== 'pro'`: an 'enterprise' account is paid too.
   return (
-    <AppShell user={user} isPro={ent.plan === 'pro'} active="pro" crumb={t('chrome.navProDemo')} paymentFailed={ent.paymentFailed}>
+    <AppShell user={user} isPro={ent.plan !== 'free'} active="pro" crumb={t('chrome.navProDemo')} paymentFailed={ent.paymentFailed}>
       <div className="mb-6 flex items-center gap-2.5">
         <h1 className="page-h">{t('billing.proArea')}</h1>
         <Badge variant="pro">Pro</Badge>

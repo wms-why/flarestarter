@@ -10,7 +10,7 @@ title: "主题"
 
 ## 工作原理
 
-- **偏好**:主题存在 `theme` cookie 里。`getPreferences`(`src/server/preferences.ts`)读取
+- **偏好**:主题存在 `theme` cookie 里。`getBootState`(`src/server/preferences.ts` → `boot-state.server.ts`)读取
   它,SSR 按 cookie 渲染,无 cookie 时兜底深色。
 - **系统偏好**:`__root.tsx` 的 `<head>` 里有一段首绘前的内联脚本——**没有 cookie** 且
   `prefers-color-scheme: light` 时把 `<html>` 翻成浅色(无闪烁)。它刻意不写 cookie:
@@ -34,5 +34,5 @@ title: "主题"
 改品牌色只需动这几处变量,明暗两套各改一遍即可。
 
 <Callout type="info">
-想默认浅色?把 `getPreferences` 里的判断反过来(默认 `light`,仅显式 `dark` cookie 才深色)。
+想默认浅色?把 `readBootState`(`src/server/boot-state.server.ts`)里的判断反过来(默认 `light`,仅显式 `dark` cookie 才深色)。
 </Callout>

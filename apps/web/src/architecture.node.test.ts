@@ -265,6 +265,179 @@ test('no hand-written DDL anywhere in src/**', () => {
 })
 
 /**
+ * Every server fn a file exports, plus the middleware it declares.
+ *
+ * A server fn is a network endpoint. Hiding its route is not a boundary, so each
+ * one has to carry its own gate — and "remember to call assertAdmin() first" is a
+ * convention, not a guarantee. Declaring the gate in `.middleware([...])` makes it
+ * visible in the AST, which is what this scan relies on.
+ */
+interface ServerFnGates {
+  name: string
+  /** Middleware names in declaration order (`adminMiddleware`, `requireFeature`, …). */
+  middlewares: string[]
+  /** Flag ids passed to `requireFeature(...)`, in the same order. */
+  features: (string | undefined)[]
+}
+
+/** Unwind a `createServerFn(...).validator(…).middleware([…]).handler(…)` chain. */
+function gatesOf(initializer: ts.Expression): ServerFnGates | undefined {
+  const links: { name: string; args: readonly ts.Expression[] }[] = []
+  let current: ts.Expression = initializer
+
+  while (ts.isCallExpression(current)) {
+    const callee = current.expression
+    if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.name)) {
+      links.push({ name: callee.name.text, args: current.arguments })
+      current = callee.expression
+      continue
+    }
+    // The base of the chain must be the framework factory.
+    if (ts.isIdentifier(callee) && callee.text === 'createServerFn') {
+      break
+    }
+    return undefined
+  }
+  if (links.length === 0) return undefined
+
+  const middlewares: string[] = []
+  const features: (string | undefined)[] = []
+  for (const link of links.reverse()) {
+    if (link.name !== 'middleware') continue
+    const list = link.args[0]
+    if (!list || !ts.isArrayLiteralExpression(list)) continue
+    for (const element of list.elements) {
+      if (ts.isIdentifier(element)) {
+        middlewares.push(element.text)
+        features.push(undefined)
+      } else if (ts.isCallExpression(element) && ts.isIdentifier(element.expression)) {
+        middlewares.push(element.expression.text)
+        const flag = element.arguments[0]
+        features.push(flag && ts.isStringLiteral(flag) ? flag.text : undefined)
+      }
+    }
+  }
+  return { name: '', middlewares, features }
+}
+
+function serverFnsIn(file: string): ServerFnGates[] {
+  const sf = parse(file)
+  const out: ServerFnGates[] = []
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableStatement(node)) {
+      const exported = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false
+      if (exported) {
+        for (const declaration of node.declarationList.declarations) {
+          if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue
+          const gates = gatesOf(declaration.initializer)
+          if (gates) out.push({ ...gates, name: declaration.name.text })
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  return out
+}
+
+const ADMIN_GATED = [
+  'src/features/admin/',
+  'src/features/rust/',
+  // Credits admin surface: admin *and* the credits switch.
+  'src/features/credits/admin.serverfn.ts',
+]
+
+function isAdminGatedFile(file: string): boolean {
+  const name = rel(file)
+  return ADMIN_GATED.some((prefix) => (prefix.endsWith('/') ? name.startsWith(prefix) : name === prefix))
+}
+
+test('every admin/rust server fn declares adminMiddleware first', () => {
+  const problems: string[] = []
+  let checked = 0
+
+  for (const file of FILES.filter(isAdminGatedFile)) {
+    for (const fn of serverFnsIn(file)) {
+      checked++
+      const where = `${rel(file)} → ${fn.name}`
+      if (!fn.middlewares.includes('adminMiddleware')) {
+        problems.push(`${where}: no adminMiddleware in .middleware([…])`)
+        continue
+      }
+      const adminIndex = fn.middlewares.indexOf('adminMiddleware')
+      const featureIndex = fn.middlewares.indexOf('requireFeature')
+      if (featureIndex !== -1 && featureIndex < adminIndex) {
+        // The other order answers "feature off" to a non-admin, which tells them
+        // the feature exists on this deployment.
+        problems.push(`${where}: requireFeature runs before adminMiddleware`)
+      }
+    }
+  }
+
+  expect(checked, 'the scan must actually find the admin server fns').toBeGreaterThan(0)
+  expect(
+    problems,
+    'Admin and Rust server fns are network endpoints: declare ' +
+      '.middleware([adminMiddleware, …]) on each one (admin gate first).',
+  ).toEqual([])
+})
+
+test("every credits server fn declares requireFeature('credits')", () => {
+  const problems: string[] = []
+  let checked = 0
+
+  for (const file of FILES.filter((f) => rel(f).startsWith('src/features/credits/'))) {
+    for (const fn of serverFnsIn(file)) {
+      checked++
+      const index = fn.middlewares.indexOf('requireFeature')
+      if (index === -1 || fn.features[index] !== 'credits') {
+        problems.push(`${rel(file)} → ${fn.name}: missing requireFeature('credits')`)
+      }
+    }
+  }
+
+  expect(checked, 'the scan must actually find the credits server fns').toBeGreaterThan(0)
+  expect(
+    problems,
+    'A credits server fn is reachable directly: it must declare ' +
+      ".middleware([requireFeature('credits')]) so a switched-off feature answers 404.",
+  ).toEqual([])
+})
+
+test('the boot payload never reads the admin-only Rust switch', () => {
+  // `RUST_CORE_ENABLED` is information: it says the deployment runs a long-lived
+  // process behind a tunnel. It must travel only through `AdminFlags`, which the
+  // boot payload fills after checking `ADMIN_EMAILS` — never a direct env read
+  // with no gate in front of it.
+  const BANNED = ['RUST_CORE_ENABLED', 'isRustEnabled', 'assertRustEnabled']
+  const violations: string[] = []
+
+  for (const file of FILES.filter((f) => rel(f).startsWith('src/server/'))) {
+    const sf = parse(file)
+    const visit = (node: ts.Node) => {
+      const text =
+        ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
+          ? node.text
+          : ts.isIdentifier(node)
+            ? node.text
+            : undefined
+      if (text !== undefined && BANNED.includes(text)) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+        violations.push(`${rel(file)}:${line + 1} ${text}`)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sf)
+  }
+
+  expect(
+    violations,
+    'Admin-only flags must be resolved through resolveAdminFlags() behind an admin ' +
+      'gate, and never alongside the public flags in a boot payload.',
+  ).toEqual([])
+})
+
+/**
  * Cycles that are known and scheduled for removal.
  *
  * Every file in the offending strongly-connected component must live under one of

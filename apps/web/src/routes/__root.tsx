@@ -2,8 +2,9 @@ import { createRootRoute, HeadContent, Outlet, Scripts, useParams, useRouterStat
 import { isLocale, localeFromPathname, interpolate } from '@/features/i18n/locale'
 import { seoCopy } from '@/features/i18n/core/pages'
 import type { CoreDict } from '@/features/i18n/slices'
-import { getPreferences } from '@/server/preferences'
-import { getOptionalUser } from '@/features/auth/middleware'
+import { getBootState } from '@/server/preferences'
+import { resolveAdminFlags, resolvePublicFlags } from '@/lib/features'
+import { logger } from '@/lib/logger'
 import { Toaster } from '@/components/ui/sonner'
 import { useResolvedTheme } from '@/features/theme/use-resolved-theme'
 import { GoogleAnalytics } from '@/features/analytics/google-analytics'
@@ -45,23 +46,25 @@ export const Route = createRootRoute({
   loader: async () => {
     // Never throw here: if the root loader errors, the error page replaces
     // RootComponent — i.e. the <html>/<head> shell and stylesheet — and every
-    // page on the site renders as an unstyled fragment. Both values are
-    // cosmetic/optional (theme cookie, header user), so a failure (e.g. a D1
-    // blip in getOptionalUser) degrades to defaults instead.
+    // page on the site renders as an unstyled fragment. The payload is
+    // cosmetic/optional (theme cookie, header user, flags), so a failure (e.g. a
+    // D1 blip in the session read) degrades to defaults instead.
+    //
+    // One server fn, not a waterfall: `getBootState` returns the theme, the user
+    // and both flag sets (public for everyone, admin-only only for a verified
+    // admin), so the shell waits for a single hop.
     try {
-      // `getPreferences` is a server fn, so the credits master switch rides along
-      // with the theme instead of this route importing `@/lib/env` directly —
-      // __root is bundled for the client too, and env pulls in `cloudflare:workers`.
-      const { theme, themeFromCookie, creditsEnabled, rustEnabled } = await getPreferences()
-      const user = await getOptionalUser()
-      return { theme, themeFromCookie, user, creditsEnabled, rustEnabled }
-    } catch {
+      return await getBootState()
+    } catch (error) {
+      // `logger` (not `reportError`) because this module is bundled for the
+      // browser: `src/server/error-reporting.ts` pulls in `@sentry/cloudflare`.
+      logger.error('root boot state failed; rendering defaults', { error })
       return {
         theme: 'dark' as const,
         themeFromCookie: false,
         user: null,
-        creditsEnabled: false,
-        rustEnabled: false,
+        publicFlags: resolvePublicFlags({}),
+        adminFlags: resolveAdminFlags({}),
       }
     }
   },

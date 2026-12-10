@@ -17,7 +17,7 @@ const DICT_MESSAGE =
 
 const ENV_MESSAGE =
   '客户端组件不要 import @/lib/env —— 它会拖进 cloudflare:workers，在浏览器里直接炸。' +
-  '开关值从路由 loader data 读（rootRoute.useLoaderData() 的 creditsEnabled / rustEnabled）。'
+  '开关值从路由 loader data 读（rootRoute.useLoaderData() 的 publicFlags / adminFlags）。'
 
 /** 字典文件的目标集：静态 import 用 `group`，动态 import / require 用选择器。 */
 const DICT_PATTERNS = [
@@ -160,7 +160,7 @@ export default tseslint.config(
      *
      * `@/lib/env` re-export `cloudflare:workers`，在浏览器里解析不了；即使 SSR
      * 能过，组件也会被耦合到「只能跑在 Worker 里」。开关值一律从路由 loader
-     * data 拿（`rootRoute.useLoaderData()` 的 `creditsEnabled` / `rustEnabled`）。
+     * data 拿（`rootRoute.useLoaderData()` 的 `publicFlags` / `adminFlags`）。
      *
      * 这个块的 rules 覆盖上面的字典块（见文件头注释），所以两条禁令在这里并集。
      */

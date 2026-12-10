@@ -1,29 +1,24 @@
 /**
- * Server fns for the Rust core, and the two gates they enforce.
+ * The Rust core's server fn — and the two gates it declares.
  *
  * The order is deliberate and is the same everywhere in this repo:
- * `assertAdmin` first (a non-admin must get a 404 and learn nothing), then
- * `assertRustEnabled` (a switched-off core is refused before a single byte is
- * signed or sent). Doing the switch check first would tell a would-be attacker
- * that this deployment *has* a core; doing it not at all would let a forged
- * request reach a tunnel the operator removed.
+ * `adminMiddleware` first (a non-admin must get a 404 and learn nothing), then
+ * `requireFeature('rust')` (a switched-off core is refused before a single byte
+ * is signed or sent). Doing the switch check first would tell a would-be
+ * attacker that this deployment *has* a core; doing it not at all would let a
+ * forged request reach a tunnel the operator removed.
  *
- * `rustCoreEnabled` exists because route loaders cannot read `@/lib/env`
- * themselves — route modules are bundled for the client too — so the switch
- * travels over the server-fn boundary, exactly like `creditsFeatureEnabled`.
+ * There is no `rustCoreEnabled` server fn any more. The flag is **admin-only**:
+ * a route must never ask "is the core on?" from a public endpoint, because the
+ * answer itself describes the deployment. `/admin/rust` reads
+ * `adminFlags.rustEnabled` from the admin layout's route context, and this fn's
+ * middleware re-checks the same registry (`src/lib/features.ts`) before touching
+ * the tunnel.
  */
 import { createServerFn } from '@tanstack/react-start'
+import { adminMiddleware, requireFeature } from '@/server/middleware'
 import type { RustCoreErrorCode } from './errors'
 import type { RustHealth, RustJob, RustQueueStats } from './api'
-
-/** Whether this deployment talks to a Rust core (`RUST_CORE_ENABLED`). */
-export const rustCoreEnabled = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<boolean> => {
-    const { env } = await import('@/lib/env')
-    const { isRustEnabled } = await import('./rust-switch')
-    return isRustEnabled(env)
-  },
-)
 
 /**
  * What the admin page renders: the core's own health, the Turso queue depth and
@@ -43,15 +38,10 @@ export type RustCoreStatus =
     }
   | { ok: false; code: RustCoreErrorCode; message: string }
 
-export const getRustCoreStatusFn = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<RustCoreStatus> => {
-    const { assertAdmin } = await import('@/features/admin/assert-admin.server')
-    await assertAdmin()
-
+export const getRustCoreStatusFn = createServerFn({ method: 'GET' })
+  .middleware([adminMiddleware, requireFeature('rust')])
+  .handler(async (): Promise<RustCoreStatus> => {
     const { env } = await import('@/lib/env')
-    const { assertRustEnabled } = await import('./rust-switch')
-    assertRustEnabled(env)
-
     const { RustCoreError } = await import('./errors')
     const { jobStats, listJobs, rustHealth } = await import('./api')
     try {
@@ -71,5 +61,4 @@ export const getRustCoreStatusFn = createServerFn({ method: 'GET' }).handler(
         message: error instanceof Error ? error.message : String(error),
       }
     }
-  },
-)
+  })

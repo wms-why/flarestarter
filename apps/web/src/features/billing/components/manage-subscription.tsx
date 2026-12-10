@@ -38,7 +38,7 @@ export function ManageSubscription({
     setBusy(true)
     setError(null)
     try {
-      const res = await portal()
+      const res = await portal({ data: { locale } })
       window.location.href = res.url
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -51,7 +51,7 @@ export function ManageSubscription({
     setBusy(true)
     setError(null)
     try {
-      await cancelSubscription()
+      await cancelSubscription({ data: { locale } })
       // No reload: the webhook has not landed yet, and reloading would throw
       // away the "cancelling" feedback the user just earned.
       setCancelRequested(true)

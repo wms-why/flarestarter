@@ -137,7 +137,7 @@ binding 是**结构化探测**的（有可调用的 `fetch` 就当 binding），
 
 `RUST_CORE_ENABLED` 默认关（未设置 = 关），和 `CREDITS_ENABLED` 同一套规则：
 
-- **可见性**：`/admin/rust` 关闭时直接 `404`（不是重定向，禁用的 URL 不该留痕），侧边栏条目隐藏，根 loader 的 `rustEnabled` 决定渲染。
+- **可见性**：`/admin/rust` 关闭时直接 `404`（不是重定向，禁用的 URL 不该留痕），侧边栏条目隐藏，根 loader 的 `adminFlags.rustEnabled` 决定渲染（只有 `ADMIN_EMAILS` 里的管理员才拿得到这个值）。
 - **入口**：`getRustCoreStatusFn` 先 `assertAdmin()` 再 `assertRustEnabled(env)`——非管理员拿到的是 404，关闭时一个字节都不会被签出去。
 - **启动校验**：`RUST_CORE_ENABLED=true` 但缺 `RUST_CORE_BASE_URL` 或密钥不足 32 字符时，`env-validate` 直接启动失败——否则第一次打开后台才 500，看起来像"core 挂了"。
 

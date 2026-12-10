@@ -45,7 +45,12 @@ export function AppShell({
   paymentFailed?: boolean
   children: ReactNode
 }) {
-  const { theme, creditsEnabled, rustEnabled } = rootRoute.useLoaderData()
+  // Flags come from the root boot payload: `publicFlags` is safe for anyone,
+  // `adminFlags` is only populated for a verified admin (so an anonymous visitor
+  // never learns the deployment runs a Rust core).
+  const { theme, publicFlags, adminFlags } = rootRoute.useLoaderData()
+  const creditsEnabled = publicFlags.creditsEnabled
+  const rustEnabled = adminFlags.rustEnabled
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)

@@ -12,7 +12,11 @@ import { creditAccount, creditLedger } from '@/features/credits/credits.schema'
 import { applyCreditDelta, grantCredits, type GrantInput } from '@/features/credits/credits.server'
 import { packById } from '@/features/credits/credit-packs'
 import { resolveCreditPack } from '@/features/credits/credits.core'
+import { createLogger } from '@/lib/logger'
+import { reportError } from '@/server/error-reporting'
 import { paidPlanIds } from './plans'
+
+const log = createLogger('billing')
 
 /** 读用户 entitlement（经归属缝）。 */
 export async function getEntitlementFor(db: DB, userId: string): Promise<Entitlement> {
@@ -222,13 +226,13 @@ export async function applyDomainEvent(
   // has no subscription row at all.
   if (event.type === 'credits.purchased') {
     if (!event.userId) {
-      console.error(`[billing] credits.purchased event ${event.eventId} carries no user — no credits granted`)
+      log.error(`credits.purchased event ${event.eventId} carries no user — no credits granted`)
       return null
     }
     const pack = packById(event.packId)
     if (!pack) {
-      console.error(
-        `[billing] credits.purchased event ${event.eventId} references unknown credit pack "${event.packId}" — `
+      log.error(
+        `credits.purchased event ${event.eventId} references unknown credit pack "${event.packId}" — `
         + `no credits granted for user ${event.userId}. The customer was charged; fix creditPacks[].`,
       )
       return null
@@ -239,8 +243,8 @@ export async function applyDomainEvent(
     // the grant and shout instead — the customer was charged, so this needs a
     // human to reconcile, but a silent double-grant is worse than a loud miss.
     if (!event.paymentRef) {
-      console.error(
-        `[billing] credits.purchased event ${event.eventId} carries no paymentRef — cannot build a `
+      log.error(
+        `credits.purchased event ${event.eventId} carries no paymentRef — cannot build a `
         + `stable idempotency key, so no credits were granted for user ${event.userId} `
         + `(pack ${event.packId}). Reconcile this payment manually.`,
       )
@@ -353,8 +357,8 @@ export async function applyDomainEvent(
     // env-validate 会在启动时对「一个商品 ID 都没配」的情况告警;这条覆盖的是
     // 「配了、但漏了这一档」的部分配置。
     if (event.plan == null && event.productId && !isActivePro(row)) {
-      console.error(
-        `[billing] ${event.providerId} reported an unknown product id "${event.productId}" — it is not in plans.ts, `
+      log.error(
+        `${event.providerId} reported an unknown product id "${event.productId}" — it is not in plans.ts, `
         + `so no plan was granted for user ${row.userId} (subscription ${event.subscriptionId}). `
         + 'The customer is being charged. Add the id to planTiers[].productIds.',
       )
@@ -671,7 +675,11 @@ export async function handleWebhook(
   let transition: BillingTransition | null | void
   try {
     transition = await apply(db, event, now)
-  } catch {
+  } catch (error) {
+    // A silent 500 here is a webhook that vanishes: the provider retries, we drop
+    // it again, and nothing says why. Report it, then compensate so the retry can
+    // re-apply.
+    reportError('billing.webhook', error, { eventId, providerId: event.providerId })
     // compensate: remove the marker so the provider's retry re-applies
     try { await db.delete(processedWebhookEvents).where(eq(processedWebhookEvents.eventId, eventId)) } catch { /* best effort */ }
     return 500
@@ -680,10 +688,10 @@ export async function handleWebhook(
   // 下一次同 eventId 投递（若有）会在变陈旧后无害地重跑。
   try {
     await db.update(processedWebhookEvents).set({ status: 'done' }).where(eq(processedWebhookEvents.eventId, eventId))
-  } catch (e) { console.error('[billing] failed to finalize webhook marker', e) }
+  } catch (e) { log.error('failed to finalize webhook marker', { error: e }) }
   if (transition) {
     // 副作用 best-effort：回调失败不影响 webhook 返回 200（否则会触发厂商重投 → 重复副作用）
-    try { await onTransition(db, transition) } catch (e) { console.error('[billing-hooks] onTransition failed', e) }
+    try { await onTransition(db, transition) } catch (e) { log.error('onTransition hook failed', { error: e }) }
   }
   return 200
 }

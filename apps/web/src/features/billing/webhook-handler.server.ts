@@ -1,8 +1,12 @@
 import { headerBag } from './payment'
+import { createLogger } from '@/lib/logger'
+import { reportError } from '@/server/error-reporting'
 import { getBillingProvider, type BillingEnv } from './providers/registry'
 import type { ProviderId } from './providers/catalog'
 import type { DomainEvent } from './entitlement'
 import { applyDomainEvent, handleWebhook } from './billing.server'
+
+const log = createLogger('billing:webhook')
 
 /**
  * Shared webhook skeleton for every vendor.
@@ -61,10 +65,10 @@ export function createWebhookHandler(providerId: ProviderId) {
       // forgery — 502 makes them retry instead of us dropping the event.
       const vendorDown = /verify-webhook-signature call failed/.test(message)
       if (vendorDown) {
-        console.error(`[billing] ${providerId} verification endpoint unavailable`, err)
+        reportError('billing.webhook', err, { providerId, reason: message })
         return new Response('upstream unavailable', { status: 502 })
       }
-      console.error(`[billing] ${providerId} webhook rejected`, message)
+      log.warn(`${providerId} webhook rejected`, { reason: message, providerId })
       return new Response('invalid signature', { status: vendorIdIsUnauthorized(err) ? 401 : 400 })
     }
 

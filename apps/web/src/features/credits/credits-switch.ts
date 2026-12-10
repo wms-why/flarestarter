@@ -1,5 +1,6 @@
 /**
- * The `CREDITS_ENABLED` switch: whether the app shows any credits surface.
+ * The `CREDITS_ENABLED` switch — the credits slice's view of the shared flag
+ * registry (`src/lib/features.ts`).
  *
  * The credits slice is a *vertical* feature — it ships its own tables, server
  * functions, routes, nav entries, i18n keys and admin screen. A starter that
@@ -12,72 +13,57 @@
  *   - the quick-action card on the app dashboard,
  *   - the credits section on the account page,
  *   - the credits stat cards on the admin dashboard,
- *   - **every credits server fn** (via `assertCreditsEnabled`, see below).
+ *   - **every credits server fn** (via the `requireFeature('credits')`
+ *     middleware in `src/server/middleware.ts`).
  *
  * Hiding a surface is necessary but not sufficient: a server fn is reachable
- * directly, so each one asserts the switch itself. Adding a new credits server
- * fn means calling `assertCreditsEnabled` as its first statement — the rule is
- * also recorded in AGENTS.md.
+ * directly, so each one carries the gate itself. That rule is enforced by an AST
+ * gate in `src/architecture.node.test.ts` and recorded in AGENTS.md.
  *
  * **Default is OFF.** The switch is opt-in (`CREDITS_ENABLED=true`), matching the
  * repo rule that an unset integration degrades to off rather than surprising a
- * clone with a feature it never asked for. That also means the store — which
- * ships no product ids and therefore sells nothing out of the box — never
- * renders an empty shop by default.
+ * clone with a feature it never asked for.
  *
  * The data layer is deliberately *not* gated by this. Webhooks and the cron
  * backfill still run: if credits were ever granted while the switch was on,
  * turning it off must not strand ledger rows (a refund still has to claw back).
  * The switch governs what a human sees, not whether the books balance.
  *
- * Takes env as a parameter instead of importing `@/lib/env`, so this module
- * stays pure and node-testable (same shape as `isEmailVerificationWanted`).
+ * These helpers take env as a parameter instead of importing `@/lib/env`, so the
+ * module stays pure and node-testable. Client components read the flag from the
+ * root route's `publicFlags` (it is a *public* flag — see `src/lib/features.ts`).
  */
-import { parseBoolSwitch } from '@/lib/bool-switch'
+import {
+  assertFeatureEnabled,
+  isFeatureEnabled,
+  type FeatureEnv,
+} from '@/lib/features'
 
-export interface CreditsEnv {
-  /** Operator switch. Unset/blank = OFF. `true`/`1`/`on`/`yes` = ON. */
-  CREDITS_ENABLED?: string
-}
+/** The env slice this switch reads. Kept as a named interface for call sites
+ *  that build a narrow fake env in tests. */
+export type CreditsEnv = FeatureEnv
 
-/**
- * Whether the credits UI is on.
- *
- * An unrecognised value (`ture`, `maybe`) is rejected at boot by env-validate;
- * if one ever reaches here anyway it counts as OFF — the safe direction, since
- * rendering a half-configured credits UI (no packs, no provider) is worse than
- * hiding it.
- */
+/** Whether the credits UI is on. Unrecognised values count as off. */
 export function isCreditsEnabled(e: CreditsEnv): boolean {
-  return parseBoolSwitch(e.CREDITS_ENABLED) === true
+  return isFeatureEnabled('credits', e)
 }
 
 /**
- * Throw unless the credits UI is on — the guard every credits server fn calls
- * before touching the DB.
+ * Throw unless the credits UI is on — the guard behind every credits server fn.
  *
  * **Why hiding is not enough.** A server fn is a network endpoint: hiding a
- * section only stops the *rendered* button. A hand-crafted POST or a client
- * that still holds a stale bundle can call `consumeDemoCredits` /
- * `getCredits` / the admin ledger reads with the switch off. Those would then
- * create a `credit_account` row for a user whose app has no credits at all,
- * and hand out ledger data from a feature the operator deliberately removed.
+ * section only stops the *rendered* button. A hand-crafted POST or a client that
+ * still holds a stale bundle can call `getCredits` / the admin ledger reads with
+ * the switch off, creating `credit_account` rows (and handing out ledger data)
+ * for a feature the operator deliberately removed.
  *
- * It lives here rather than in each handler so the rule is one function, and
- * takes the already-read env so it stays pure (see the module header: client
- * components import this file and must not pull in `@/lib/env`).
- *
- * The error is a plain `Error`, not a redirect: the UI should never have
- * offered the action, so reaching here is a bug or a forged request. Secrets
- * in the response are not a concern (the message reveals only that the
- * feature is off).
+ * Server fns reach this through `requireFeature('credits')`, which maps the throw
+ * to a 404; direct callers (tests, scripts) get the plain message.
  */
 export function assertCreditsEnabled(e: CreditsEnv): void {
-  if (!isCreditsEnabled(e)) throw new Error('Credits are not enabled on this deployment.')
+  assertFeatureEnabled('credits', e)
 }
 
 // NOTE: this module deliberately does NOT export a helper that reads `@/lib/env`
-// itself. `credits-switch` is imported by client components (the shell reads the
-// flag from the root loader), and `@/lib/env` pulls in `cloudflare:workers`,
-// which cannot be bundled for the browser. Server call sites therefore read env
-// locally and pass it to `isCreditsEnabled(env)`.
+// itself — `credits-switch` is imported by client components, and `@/lib/env`
+// pulls in `cloudflare:workers`, which cannot be bundled for the browser.
