@@ -22,6 +22,17 @@ test('lifetime 优先于 status：即使 status=canceled 仍 Pro', () => {
   expect(e.lifetime).toBe(true)
 })
 
+test('lifetime 保留购买时的档位：enterprise 买断不会掉回 pro', () => {
+  // 曾经写死 'pro'：一次读 entitlement 就把企业档买断者降成 pro（额度、功能门禁、
+  // 账户页徐标跟着降），而买断不可逆——静默降级比报错更糟。
+  const e = resolveEntitlement({ status: 'active', plan: 'enterprise', currentPeriodEnd: null, lifetime: true })
+  expect(e.plan).toBe('enterprise')
+  expect(e.lifetime).toBe(true)
+  // 未知/丢失的档位仍回退到 pro（旧数据里 lifetime 行的 plan 可能没写）。
+  expect(resolveEntitlement({ status: 'active', plan: 'weird', currentPeriodEnd: null, lifetime: true }).plan).toBe('pro')
+  expect(resolveEntitlement({ status: 'active', plan: 'free', currentPeriodEnd: null, lifetime: true }).plan).toBe('pro')
+})
+
 test('hasProAccess：pro 计划或 admin 角色放行，普通 free 用户不放行', () => {
   const free = resolveEntitlement(null)
   const pro = resolveEntitlement({ status: 'active', plan: 'pro', currentPeriodEnd: 123, lifetime: false })

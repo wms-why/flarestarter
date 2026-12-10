@@ -195,8 +195,26 @@ export function createPaypalProvider(env: PaypalEnv, fetchImpl: FetchLike = fetc
         body: JSON.stringify({
           intent: 'CAPTURE',
           purchase_units: [{
+            // `reference_id` is where we put the product id, and PayPal echoes
+            // it back on PAYMENT.CAPTURE.COMPLETED — the only way a one-time
+            // order can be classified as a credit pack vs a lifetime buy.
             reference_id: input.productId,
+            // `invoice_id` is also copied verbatim onto the capture object, so
+            // the classification survives even a payload that omits
+            // `purchase_units`.
+            //
+            // It MUST be unique per order, not per product: PayPal's default
+            // "Block Accidental Payments" rejects a reused invoice id with
+            // DUPLICATE_INVOICE_ID (422), so a bare product id meant only the
+            // very first purchase of a given pack ever succeeded. The product
+            // id stays as the prefix so the webhook can still classify it.
+            invoice_id: invoiceIdFor(input.productId),
             custom_id: input.metadata.userId,
+            // Required by Orders v2: an order without `amount` is rejected at
+            // creation time. Callers price the order (`amountUsd`) — a missing
+            // amount is a programming error, not something to paper over with
+            // "0.00" (PayPal would refuse that too, with a worse message).
+            amount: { currency_code: 'USD', value: formatAmount(input.amountUsd) },
           }],
           payment_source: {
             paypal: {
@@ -274,6 +292,18 @@ export function createPaypalProvider(env: PaypalEnv, fetchImpl: FetchLike = fetc
       if (type === 'ignored') return { type: 'ignored', eventId }
 
       const resource = isPlainObject(parsed.resource) ? parsed.resource : {}
+
+      // A recurring subscription invoice arrives as PAYMENT.SALE.COMPLETED /
+      // PAYMENT.CAPTURE.COMPLETED carrying the subscription id in
+      // `billing_agreement_id`. It is a subscription charge, not a one-time
+      // purchase: treating it as one would flip the row to `lifetime`, cancel
+      // the live subscription at PayPal, and stop future billing. The
+      // subscription lifecycle is already tracked through BILLING.SUBSCRIPTION.*.
+      if (type === 'purchase.completed' && typeof resource.billing_agreement_id === 'string'
+          && resource.billing_agreement_id !== '') {
+        return { type: 'ignored', eventId }
+      }
+
       const isSubscriptionEvent = eventType.startsWith('BILLING.SUBSCRIPTION.')
       const supplementary = isPlainObject(resource.supplementary_data) ? resource.supplementary_data : null
       const relatedIds = isPlainObject(supplementary?.related_ids) ? supplementary.related_ids : {}
@@ -281,9 +311,7 @@ export function createPaypalProvider(env: PaypalEnv, fetchImpl: FetchLike = fetc
       const userId = typeof resource.custom_id === 'string' ? resource.custom_id : null
       const productId = typeof resource.plan_id === 'string'
         ? resource.plan_id
-        : typeof resource.purchase_units === 'object' && resource.purchase_units
-          ? readPurchaseUnitReferenceId(resource.purchase_units)
-          : null
+        : readOrderProductId(resource)
       const plan = tierForProduct('paypal', productId)?.id ?? null
       const subscriptionId = isSubscriptionEvent
         ? (typeof resource.id === 'string' ? resource.id : null)
@@ -355,4 +383,65 @@ function readPurchaseUnitReferenceId(purchaseUnits: unknown): string | null {
   const first = purchaseUnits[0]
   if (!isPlainObject(first)) return null
   return typeof first.reference_id === 'string' ? first.reference_id : null
+}
+
+/**
+ * The `invoice_id` for a one-time order: the product id plus a unique suffix.
+ *
+ * PayPal Business accounts enforce global uniqueness on `invoice_id` by default
+ * ("Block Accidental Payments"). Reusing one is rejected with
+ * `DUPLICATE_INVOICE_ID` (422) at order creation — so passing the bare product
+ * id silently limited a product to **one successful purchase, ever**.
+ *
+ * `::` is the separator because it cannot appear in a vendor product id
+ * (`price_…`, `pdt_…`, `CRED-…`), so the webhook can split it back exactly.
+ * PayPal caps `invoice_id` at 127 chars; real product ids are far shorter, and
+ * the suffix costs 38 (`::` + UUID), so the composed value stays well inside.
+ */
+export function invoiceIdFor(productId: string): string {
+  return `${productId}::${crypto.randomUUID()}`
+}
+
+/**
+ * Recover the product id from an `invoice_id`.
+ *
+ * Handles both shapes: `${productId}::${uuid}` (what we write today) and a bare
+ * `${productId}` from orders created before the uniqueness fix — those webhooks
+ * may still be in flight, and a refund can reference them for weeks.
+ */
+export function productIdFromInvoiceId(invoiceId: string | null | undefined): string | null {
+  if (!invoiceId) return null
+  const separator = invoiceId.indexOf('::')
+  if (separator === -1) return invoiceId
+  const productId = invoiceId.slice(0, separator)
+  return productId || null
+}
+
+/**
+ * The product id of a one-time order, from a capture/sale resource.
+ *
+ * `purchase_units[].reference_id` is what we set at creation, but a
+ * PAYMENT.CAPTURE.COMPLETED delivery carries the *capture* object, which no
+ * longer nests `purchase_units`. PayPal copies the purchase unit's
+ * `invoice_id` onto the capture, so that is the durable echo — without this a
+ * credit-pack purchase classified as `unknown` and was silently granted
+ * lifetime Pro.
+ */
+function readOrderProductId(resource: Record<string, unknown>): string | null {
+  const fromUnits = readPurchaseUnitReferenceId(resource.purchase_units)
+  if (fromUnits) return fromUnits
+  return productIdFromInvoiceId(typeof resource.invoice_id === 'string' ? resource.invoice_id : null)
+}
+
+/**
+ * PayPal wants `amount.value` as a decimal string with two places.
+ *
+ * Throws rather than defaulting: an order with a wrong amount is a chargeback,
+ * and an order with `0.00` is refused by PayPal with a less useful message.
+ */
+function formatAmount(amountUsd: number | undefined): string {
+  if (typeof amountUsd !== 'number' || !Number.isFinite(amountUsd) || amountUsd <= 0) {
+    throw new Error('PayPal one-time checkout requires a positive amountUsd — refusing to create an unpriced order')
+  }
+  return amountUsd.toFixed(2)
 }

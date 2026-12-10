@@ -73,7 +73,9 @@ test('AUTH_EMAIL_VERIFY=false: sign-up issues a session and mails nothing', asyn
 
 test('AUTH_EMAIL_VERIFY unset (default true): sign-up mails a link and issues no session', async () => {
   const db = createDb(env.DB)
-  const auth = createAuth({ ...AUTH_ENV, EMAIL_FLOWMAILS_APIKEY: 'fm_test' }, db)
+  // A sendable configuration is key **and** a parsable from address; without the
+  // latter Flowmails rejects every send (see the lockout test below).
+  const auth = createAuth({ ...AUTH_ENV, EMAIL_FLOWMAILS_APIKEY: 'fm_test', EMAIL_FROM: 'hi@example.com' }, db)
   const email = 'switch-default@example.com'
   const mail = captureVerificationMail()
 
@@ -87,9 +89,6 @@ test('AUTH_EMAIL_VERIFY unset (default true): sign-up mails a link and issues no
 })
 
 test('AUTH_EMAIL_VERIFY=true cannot force verification on without a mail key', async () => {
-  // No EMAIL_FLOWMAILS_APIKEY → the link would never be delivered, so the switch stays
-  // inert rather than locking every signup out of the dashboard. The link is
-  // still minted, though: that is the local dev workflow (paste the console URL).
   const db = createDb(env.DB)
   const auth = createAuth({ ...AUTH_ENV, AUTH_EMAIL_VERIFY: 'true' }, db)
   const email = 'switch-on-nomail@example.com'
@@ -97,6 +96,25 @@ test('AUTH_EMAIL_VERIFY=true cannot force verification on without a mail key', a
 
   const res = await auth.api.signUpEmail({
     body: { email, password: 'Password123!', name: 'No Mail' },
+    asResponse: true,
+  })
+  mail.restore()
+  expect(extractCookie(res)).toContain('better-auth')
+  expect(mail.sentTo(email)).toHaveLength(1)
+})
+
+test('a key without EMAIL_FROM also cannot force verification on — the lockout bug', async () => {
+  // Real-world trigger: the operator set EMAIL_FLOWMAILS_APIKEY but left
+  // EMAIL_FROM empty. Flowmails would reject every send, so enforcing
+  // verification would trap each new signup on "check your inbox" forever.
+  // Deliverability therefore needs both, and the signup gets a session instead.
+  const db = createDb(env.DB)
+  const auth = createAuth({ ...AUTH_ENV, EMAIL_FLOWMAILS_APIKEY: 'fm_test', AUTH_EMAIL_VERIFY: 'true' }, db)
+  const email = 'switch-key-only@example.com'
+  const mail = captureVerificationMail()
+
+  const res = await auth.api.signUpEmail({
+    body: { email, password: 'Password123!', name: 'Key Only' },
     asResponse: true,
   })
   mail.restore()

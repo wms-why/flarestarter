@@ -17,6 +17,7 @@ import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 import { createDb } from '@/db/client'
 import { creditAccount, creditLedger } from './credits.schema'
+import { user } from '@/features/auth/auth.schema'
 import { getCreditAccount, grantCredits, consumeCredits, consumeIdempotencyKey, listLedger, reconcileAccount } from './credits.server'
 import { seedUser, seedCreditUser } from './test-helpers'
 
@@ -439,5 +440,127 @@ describe('11. consume idempotency key', () => {
     await seedCreditUser(db, { userId, balance: 10 })
     await expect(consumeCredits(db, { userId, cost: 0 }, OCTOBER)).rejects.toThrow(/positive/)
     await expect(consumeCredits(db, { userId, cost: -5 }, OCTOBER)).rejects.toThrow(/positive/)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 12. listLedger pagination is 0-based and never repeats a page
+// ---------------------------------------------------------------------------
+describe('12. listLedger pagination', () => {
+  test('page 0 and page 1 return distinct slices with no overlap', async () => {
+    const db = createDb(env.DB)
+    const userId = `page-${crypto.randomUUID()}`
+    await seedCreditUser(db, { userId, balance: 0 })
+
+    // Five movements after the seed row, one per distinct millisecond so the
+    // newest-first order is deterministic (`created_at DESC, rowid DESC`).
+    const base = Date.now()
+    for (let i = 1; i <= 5; i++) {
+      await grantCredits(db, {
+        userId,
+        delta: i,
+        kind: 'adjust',
+        idempotencyKey: `page:${userId}:${i}`,
+        note: `row ${i}`,
+      }, base + i)
+    }
+
+    const first = await listLedger(db, userId, { page: 0, pageSize: 2 })
+    const second = await listLedger(db, userId, { page: 1, pageSize: 2 })
+
+    // The seed row is the oldest, so pages 0/1 are the four most recent rows.
+    expect(first.rows).toHaveLength(2)
+    expect(second.rows).toHaveLength(2)
+    expect(first.total).toBe(6)
+    expect(second.total).toBe(6)
+
+    const firstIds = first.rows.map((r) => r.id)
+    const secondIds = second.rows.map((r) => r.id)
+    // The regression: a 1-based offset behind a 0-based caller made these equal.
+    expect(firstIds).not.toEqual(secondIds)
+    expect(firstIds.filter((id) => secondIds.includes(id))).toEqual([])
+
+    // Newest first, and page 0 is strictly newer than page 1.
+    expect(first.rows[0]!.delta).toBe(5)
+    expect(second.rows[0]!.delta).toBe(3)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 13. consumeCredits never reports success for a charge it did not record
+// ---------------------------------------------------------------------------
+describe('13. consumeCredits TOCTOU', () => {
+  test('ok:true if and only if a ledger row exists for the key', async () => {
+    // The old code answered `ok: true` because a re-read happened to show
+    // `balance >= cost` — even when the guarded debit had been refused. A
+    // concurrent top-up could therefore make a failed charge look paid.
+    const db = createDb(env.DB)
+    const userId = `toctou-${crypto.randomUUID()}`
+    await seedCreditUser(db, { userId, balance: 50 })
+    const key = `consume:${userId}:race`
+    const grantKey = `topup:${userId}:race`
+
+    const [res] = await Promise.all([
+      consumeCredits(db, { userId, cost: 100, idempotencyKey: key }, OCTOBER),
+      grantCredits(db, { userId, delta: 500, kind: 'adjust', idempotencyKey: grantKey }, OCTOBER),
+    ])
+
+    const rows = await db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, key))
+    // Success is only ever claimed when the charge itself was applied.
+    expect(res.ok).toBe(rows.length > 0)
+    if (!res.ok) expect(res.reason).toBe('insufficient_credits')
+  })
+
+  test('a genuine replay of the same key still answers ok with the original balanceAfter', async () => {
+    const db = createDb(env.DB)
+    const userId = `replay-${crypto.randomUUID()}`
+    await seedCreditUser(db, { userId, balance: 100 })
+    const key = `consume:${userId}:replay`
+
+    const first = await consumeCredits(db, { userId, cost: 40, idempotencyKey: key }, OCTOBER)
+    expect(first.ok).toBe(true)
+    // Replay after the balance changed: the answer must come from the ledger
+    // row, not from the live balance.
+    await grantCredits(db, { userId, delta: 1_000, kind: 'adjust', idempotencyKey: `g:${userId}` }, OCTOBER)
+    const replay = await consumeCredits(db, { userId, cost: 40, idempotencyKey: key }, OCTOBER)
+
+    expect(replay.ok).toBe(true)
+    if (!first.ok || !replay.ok) return
+    expect(replay.balanceAfter).toBe(first.balanceAfter)
+    const rows = await db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, key))
+    expect(rows).toHaveLength(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 14. The financial ledger survives user deletion
+// ---------------------------------------------------------------------------
+describe('14. credit_ledger is an append-only financial record', () => {
+  test('deleting the user removes the account cache but keeps every ledger row', async () => {
+    const db = createDb(env.DB)
+    const userId = `gone-${crypto.randomUUID()}`
+    await seedCreditUser(db, { userId, balance: 250 })
+    await grantCredits(db, {
+      userId,
+      delta: 750,
+      kind: 'purchase',
+      idempotencyKey: `purchase:${userId}`,
+      ref: 'pi_gone',
+    }, OCTOBER)
+
+    const before = await db.select().from(creditLedger).where(eq(creditLedger.userId, userId))
+    expect(before.length).toBeGreaterThanOrEqual(2)
+
+    // No FK error, no cascade: the delete must simply work.
+    await db.delete(user).where(eq(user.id, userId))
+
+    const after = await db.select().from(creditLedger).where(eq(creditLedger.userId, userId))
+    expect(after).toHaveLength(before.length)
+    // A post-deletion refund still resolves to the original grant.
+    expect(after.some((r) => r.kind === 'purchase' && r.ref === 'pi_gone')).toBe(true)
+
+    // The account row is a derived cache and does cascade away.
+    const account = await db.select().from(creditAccount).where(eq(creditAccount.userId, userId))
+    expect(account).toHaveLength(0)
   })
 })

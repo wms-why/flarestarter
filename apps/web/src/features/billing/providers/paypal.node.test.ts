@@ -1,5 +1,12 @@
 import { describe, expect, test, vi } from 'vitest'
-import { createPaypalProvider, isSubscriptionPlanId, normalizePaypalEventType, type PaypalEnv } from '@/features/billing/providers/paypal'
+import {
+  createPaypalProvider,
+  invoiceIdFor,
+  isSubscriptionPlanId,
+  normalizePaypalEventType,
+  productIdFromInvoiceId,
+  type PaypalEnv,
+} from '@/features/billing/providers/paypal'
 import { creditPacks } from '@/features/credits/credit-packs'
 
 const ENV: PaypalEnv = {
@@ -296,5 +303,212 @@ describe('createPaypalProvider — cancel', () => {
   test('a real failure propagates', async () => {
     const { impl } = stubFetch({ ...TOKEN, 'POST https://api-m.sandbox.paypal.com/v1/billing/subscriptions/I-1/cancel': { status: 500, json: {} } })
     await expect(createPaypalProvider(ENV, impl).cancelSubscription('I-1')).rejects.toThrow(/cancel-subscription failed \(500\)/)
+  })
+})
+
+describe('createPaypalProvider — one-time orders (credit packs)', () => {
+  const ORDER_URL = 'POST https://api-m.sandbox.paypal.com/v2/checkout/orders'
+
+  test('purchase_units carries amount, reference_id, invoice_id and custom_id', async () => {
+    // Orders v2 rejects an order with no `amount`; `invoice_id` is what the
+    // CAPTURE.COMPLETED payload echoes back, so it is how a one-time purchase is
+    // classified as a credit pack at webhook time.
+    const { impl, calls } = stubFetch({
+      ...TOKEN,
+      [ORDER_URL]: { json: { id: 'O-1', links: APPROVE_LINKS } },
+    })
+    const out = await createPaypalProvider(ENV, impl).createCheckoutSession({
+      userId: 'u1', userEmail: 'a@b.c', customerId: null, productId: 'CRED-starter', mode: 'payment',
+      amountUsd: 5,
+      successUrl: 'https://app.test/s', cancelUrl: 'https://app.test/c', metadata: { userId: 'u1' },
+    })
+    expect(out.url).toContain('checkoutnow')
+
+    const order = calls.find((c) => c.url.endsWith('/v2/checkout/orders'))!
+    expect(order.body).toMatchObject({
+      intent: 'CAPTURE',
+      purchase_units: [{
+        reference_id: 'CRED-starter',
+        // Unique per order, product id preserved as the prefix (see below).
+        invoice_id: expect.stringMatching(/^CRED-starter::[0-9a-f-]{36}$/),
+        custom_id: 'u1',
+        amount: { currency_code: 'USD', value: '5.00' },
+      }],
+    })
+  })
+
+  test('two orders for the same product get distinct invoice ids (PayPal rejects a duplicate)', async () => {
+    // PayPal Business enforces global `invoice_id` uniqueness ("Block Accidental
+    // Payments") and answers DUPLICATE_INVOICE_ID (422) otherwise — with a bare
+    // product id only the *first* purchase of a pack ever succeeded.
+    const { impl, calls } = stubFetch({
+      ...TOKEN,
+      [ORDER_URL]: { json: { id: 'O-1', links: APPROVE_LINKS } },
+    })
+    const provider = createPaypalProvider(ENV, impl)
+    for (let i = 0; i < 2; i++) {
+      await provider.createCheckoutSession({
+        userId: 'u1', userEmail: 'a@b.c', customerId: null, productId: 'CRED-starter', mode: 'payment',
+        amountUsd: 5,
+        successUrl: 'https://app.test/s', cancelUrl: 'https://app.test/c', metadata: { userId: 'u1' },
+      })
+    }
+
+    const invoices = calls
+      .filter((c) => c.url.endsWith('/v2/checkout/orders'))
+      .map((c) => (c.body as { purchase_units: { invoice_id: string }[] }).purchase_units[0]!.invoice_id)
+
+    expect(invoices).toHaveLength(2)
+    expect(invoices[0]).not.toBe(invoices[1])
+    for (const invoice of invoices) {
+      expect(invoice).toMatch(/^CRED-starter::/)
+      // PayPal's hard limit; the suffix costs 38 chars, so this must hold for
+      // every real product id.
+      expect(invoice.length).toBeLessThanOrEqual(127)
+    }
+  })
+
+  test('an unpriced one-time order is refused instead of being created for $0.00', async () => {
+    const { impl, calls } = stubFetch({ ...TOKEN })
+    await expect(createPaypalProvider(ENV, impl).createCheckoutSession({
+      userId: 'u1', userEmail: 'a@b.c', customerId: null, productId: 'CRED-starter', mode: 'payment',
+      successUrl: 'https://app.test/s', cancelUrl: 'https://app.test/c', metadata: { userId: 'u1' },
+    })).rejects.toThrow(/positive amountUsd/)
+    expect(calls.some((c) => c.url.endsWith('/v2/checkout/orders'))).toBe(false)
+  })
+
+  test('a capture that only echoes invoice_id still classifies the credit pack', async () => {
+    const pack = creditPacks.find((p) => p.id === 'starter')!
+    const original = pack.productIds.paypal
+    pack.productIds.paypal = 'CRED-starter'
+    try {
+      const { impl } = stubFetch({
+        ...TOKEN,
+        'POST https://api-m.sandbox.paypal.com/v1/notifications/verify-webhook-signature': {
+          json: { verification_status: 'SUCCESS' },
+        },
+      })
+      const capture = JSON.stringify({
+        id: 'WH-EVT-CAP2',
+        event_type: 'PAYMENT.CAPTURE.COMPLETED',
+        create_time: '2026-01-01T00:00:00Z',
+        resource: {
+          id: 'CAP-2',
+          custom_id: 'u1',
+          // No purchase_units on the capture object — only this echo.
+          invoice_id: 'CRED-starter',
+          supplementary_data: { related_ids: { order_id: 'O-2' } },
+        },
+      })
+      expect(await createPaypalProvider(ENV, impl).parseWebhook(capture, PAYPAL_HEADERS)).toEqual({
+        type: 'credits.purchased',
+        eventId: 'WH-EVT-CAP2',
+        providerId: 'paypal',
+        userId: 'u1',
+        packId: 'starter',
+        paymentRef: 'O-2',
+      })
+    } finally {
+      pack.productIds.paypal = original
+    }
+  })
+
+  test('a recurring subscription invoice is ignored, never a lifetime purchase', async () => {
+    // PAYMENT.SALE.COMPLETED is also how subscription invoices arrive. Treating
+    // one as a one-time purchase would set lifetime, cancel the live
+    // subscription and stop all future billing.
+    const { impl } = stubFetch({
+      ...TOKEN,
+      'POST https://api-m.sandbox.paypal.com/v1/notifications/verify-webhook-signature': {
+        json: { verification_status: 'SUCCESS' },
+      },
+    })
+    const invoice = JSON.stringify({
+      id: 'WH-EVT-REC',
+      event_type: 'PAYMENT.SALE.COMPLETED',
+      create_time: '2026-01-01T00:00:00Z',
+      resource: {
+        id: 'SALE-1',
+        custom_id: 'u1',
+        billing_agreement_id: 'I-SUB1',
+        invoice_id: 'CRED-starter',
+      },
+    })
+    expect(await createPaypalProvider(ENV, impl).parseWebhook(invoice, PAYPAL_HEADERS))
+      .toEqual({ type: 'ignored', eventId: 'WH-EVT-REC' })
+  })
+})
+
+describe('invoice_id — unique per order, product id recoverable', () => {
+  test('invoiceIdFor prefixes the product id and appends a UUID', () => {
+    const a = invoiceIdFor('price_starter')
+    const b = invoiceIdFor('price_starter')
+    expect(a).toMatch(/^price_starter::[0-9a-f-]{36}$/)
+    expect(a).not.toBe(b)
+    expect(a.length).toBeLessThanOrEqual(127)
+  })
+
+  test('productIdFromInvoiceId splits the composed form', () => {
+    expect(productIdFromInvoiceId('CRED-starter::9f4a1c60-1111-2222-3333-444455556666')).toBe('CRED-starter')
+    // `::` inside a UUID? impossible; inside a product id? also impossible —
+    // the separator is only ever ours.
+    expect(productIdFromInvoiceId('pdt_123::x::y')).toBe('pdt_123')
+  })
+
+  test('a bare (pre-fix) invoice id still round-trips', () => {
+    // Orders created before the uniqueness fix carry the bare product id, and
+    // their captures/refunds can arrive for weeks afterwards.
+    expect(productIdFromInvoiceId('CRED-starter')).toBe('CRED-starter')
+    expect(productIdFromInvoiceId('::5f4a')).toBeNull() // empty prefix
+    expect(productIdFromInvoiceId('')).toBeNull()
+    expect(productIdFromInvoiceId(null)).toBeNull()
+  })
+})
+
+describe('createPaypalProvider — composed invoice_id classification', () => {
+  const EVENT_URL = 'POST https://api-m.sandbox.paypal.com/v1/notifications/verify-webhook-signature'
+
+  test('a capture with "<productId>::<uuid>" and no purchase_units resolves the exact pack', async () => {
+    const pack = creditPacks.find((p) => p.id === 'starter')!
+    const original = pack.productIds.paypal
+    pack.productIds.paypal = 'CRED-starter'
+    try {
+      const { impl } = stubFetch({ ...TOKEN, [EVENT_URL]: { json: { verification_status: 'SUCCESS' } } })
+      const capture = JSON.stringify({
+        id: 'WH-EVT-CAP3',
+        event_type: 'PAYMENT.CAPTURE.COMPLETED',
+        create_time: '2026-01-01T00:00:00Z',
+        resource: {
+          id: 'CAP-3',
+          custom_id: 'u1',
+          // What PayPal actually echoes for an order we created: the suffix is
+          // ours, the prefix is the product id.
+          invoice_id: 'CRED-starter::7b1c2d3e-aaaa-bbbb-cccc-ddddeeeeffff',
+          supplementary_data: { related_ids: { order_id: 'O-3' } },
+        },
+      })
+      expect(await createPaypalProvider(ENV, impl).parseWebhook(capture, PAYPAL_HEADERS)).toEqual({
+        type: 'credits.purchased',
+        eventId: 'WH-EVT-CAP3',
+        providerId: 'paypal',
+        userId: 'u1',
+        packId: 'starter',
+        paymentRef: 'O-3',
+      })
+    } finally {
+      pack.productIds.paypal = original
+    }
+  })
+
+  test('an unknown product prefix stays a plain purchase instead of inventing a pack', async () => {
+    const { impl } = stubFetch({ ...TOKEN, [EVENT_URL]: { json: { verification_status: 'SUCCESS' } } })
+    const capture = JSON.stringify({
+      id: 'WH-EVT-CAP4',
+      event_type: 'PAYMENT.CAPTURE.COMPLETED',
+      create_time: '2026-01-01T00:00:00Z',
+      resource: { id: 'CAP-4', custom_id: 'u1', invoice_id: 'lifetime-tier::5f4a1c60-1111-2222-3333-444455556666' },
+    })
+    expect(await createPaypalProvider(ENV, impl).parseWebhook(capture, PAYPAL_HEADERS))
+      .toMatchObject({ type: 'purchase.completed', productId: 'lifetime-tier', plan: null })
   })
 })

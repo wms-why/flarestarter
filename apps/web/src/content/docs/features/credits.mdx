@@ -45,8 +45,11 @@ CREDITS_ENABLED=true    # 启用;留空 / false = 关闭(默认)
 |---|---|---|
 | 回答 | 「现在有多少」 | 「余额是怎么变成现在的值的」 |
 | 写入 | 每次变动都改 | 只追加,永不更新/删除 |
-| 索引 | `user_id` 主键 | `(userId, createdAt)`、`ref` |
+| 索引 | `user_id` 主键、`periodKey`、`balance` | `(userId, createdAt)`、`createdAt`、`ref` |
 | 代价 | O(1) 读 | O(n) 读,但审计必需 |
+| 删号 | `ON DELETE CASCADE`(缓存随人走) | **无外键**,行保留(财务审计) |
+
+`credit_ledger.user_id` **故意不是外键**。账本是财务审计事实:用户删号之后,支付网关的退款 / chargeback 仍会以 `ref`(付款参考号)回来,那时必须还能查到「这笔钱当初入了多少、被谁花掉、还剩多少」。级联删除会把这些行和账号一起抹掉,退款无从对账;带外键的删除还会让 `deleteUser` 因为一条账本行而失败。代价是可能留下孤儿行——这正是审计对象本身。
 
 余额**永不为负**:由 guarded UPDATE(`UPDATE … SET balance = balance - ? WHERE user_id = ? AND balance >= ?`)保证——并发扣减时余额不足的那一行根本匹配不到,直接失败。
 

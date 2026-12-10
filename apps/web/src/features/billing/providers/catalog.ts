@@ -23,9 +23,13 @@
  *     option). Callers must not assume cancellation is symmetric across
  *     vendors.
  */
-export type ProviderId = 'stripe' | 'waffo' | 'creem' | 'paypal' | 'dodo'
+// The roster itself lives in `src/lib/billing-providers.ts` (pure, client-safe,
+// and shared with `lib/env-validate.ts` and the credits pack table) so there is
+// exactly one list of vendor ids in the codebase. Re-exported here because
+// every billing-side caller already reaches for the catalog.
+export { PROVIDER_IDS, isProviderId, type ProviderId } from '@/lib/billing-providers'
 
-export const PROVIDER_IDS: readonly ProviderId[] = ['stripe', 'waffo', 'creem', 'paypal', 'dodo']
+import type { ProviderId } from '@/lib/billing-providers'
 
 export interface ProviderMeta {
   /** Human-readable name, shown on the trust strip and the checkout buttons. */
@@ -116,6 +120,4 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderMeta> = {
   },
 }
 
-export function isProviderId(value: unknown): value is ProviderId {
-  return typeof value === 'string' && (PROVIDER_IDS as readonly string[]).includes(value)
-}
+

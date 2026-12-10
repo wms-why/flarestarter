@@ -290,9 +290,9 @@ export function createDodoProvider(env: DodoEnv, fetchImpl: FetchLike = fetch): 
           return { eventId, providerId: 'dodo' as const, userId, type: 'credits.purchased', packId: classified.pack.id, paymentRef }
         }
         // Metadata is echoed back from what WE wrote at checkout, so it is a
-        // hint, not authority: an unrecognised value falls through to the
-        // product-id lookup, which is derived from plans.ts rather than the wire.
-        const plan = asPlan(metadata.plan) ?? tierForProduct('dodo', productId)?.id ?? null
+        // hint, not authority: the product-id lookup (derived from plans.ts)
+        // wins and metadata is only the fallback for an unconfigured product.
+        const plan = tierForProduct('dodo', productId)?.id ?? asPlan(metadata.plan) ?? null
         return { ...base, type, plan: plan === 'free' ? 'pro' : plan, productId, paymentRef }
       }
 
@@ -309,7 +309,10 @@ export function createDodoProvider(env: DodoEnv, fetchImpl: FetchLike = fetch): 
       const cancelAtNextBilling = data.cancel_at_next_billing_date === true
       const subscriptionId = readId(data.subscription_id) ?? eventId
       const productId = readId(data.product_id)
-      const plan = asPlan(metadata.plan) ?? tierForProduct('dodo', productId)?.id ?? null
+      // Product id first: a Customer Portal upgrade/downgrade changes the
+      // product without touching the `metadata.plan` we wrote at checkout, so
+      // trusting metadata would keep reporting the old tier forever.
+      const plan = tierForProduct('dodo', productId)?.id ?? asPlan(metadata.plan) ?? null
 
       if (type === 'subscription.deleted' || TERMINAL_STATUSES.has(vendorStatus)) {
         return { ...base, type: 'subscription.deleted', subscriptionId, occurredAt }

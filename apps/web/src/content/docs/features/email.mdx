@@ -22,8 +22,12 @@ title: "邮件"
 - 取 `EMAIL_FLOWMAILS_APIKEY` → 有 key 就真发;**没有 key → 降级到
   dev transport**,把邮件正文/链接 `console.log` 到终端(`src/features/email/dev-transport.ts`),
   本地绝不误发。
-- 「有没有 key」的判定集中在 `src/features/email/provider.ts`(纯函数,node 可测),
-  注册时的邮箱验证开关复用同一套判定,所以换服务商不需要改第二处。
+- 「发得出去吗」的判定(`hasEmailDelivery`)是 **key 与合法 `EMAIL_FROM` 两者都要**:只配 key
+  而没配发件人时,Flowmails 会拒收每一封信。它集中在 `src/features/email/provider.ts`
+  (纯函数,node 可测),注册时的强制邮箱验证开关复用同一套判定,
+  所以换服务商不需要改第二处。**为什么这么严**:验证开关是「缺 key → 功能关闭」的
+  一格,若只看 key,「只配了 key」的部署会开启强制验证、而验证邮件永远发不出去——
+  所有新注册用户被永久锁在验证页外。宁可把邮件判为不可用,也不能把用户锁死。
 - 发件人取 `EMAIL_FROM`。Flowmails **没有缺省**(见下)。
 - 正文由 `renderEmail`(`templates.ts`)渲染:根据 `locale` 从 i18n 字典 `dict.email` 取
   标题/正文/按钮文案,套进一个内联样式的 HTML 骨架,同时产出纯文本版。

@@ -11,7 +11,7 @@
  * purchase is a credit pack. Nothing in the metadata is trusted.
  */
 import type { Locale } from '@/features/i18n/locale'
-import { PROVIDER_IDS, type ProviderId } from '../billing/providers/catalog'
+import { PROVIDER_IDS, type ProviderId } from '@/lib/billing-providers'
 
 /** Localized copy, same shape as `plans.ts`'s `LocalizedText` (kept local so the
  *  pack module stays self-contained and client-importable without pulling in

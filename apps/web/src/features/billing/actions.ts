@@ -36,7 +36,7 @@ export const startCheckout = createServerFn({ method: 'POST' })
     const { env } = await import('@/lib/env')
     const { createDb } = await import('@/db/client')
     const { startCheckout: begin } = await import('./billing.server')
-    const { tierById, hasCheckout } = await import('./plans')
+    const { tierById, hasCheckout, priceFor } = await import('./plans')
     const { getBillingProvider, resolvePurchase } = await import('./providers/registry')
 
     const user = context.user
@@ -73,6 +73,11 @@ export const startCheckout = createServerFn({ method: 'POST' })
       Date.now(),
       'subscription',
       tier.id,
+      // The tier's own price, from the single pricing panel. PayPal's Orders v2
+      // requires an amount when a tier is sold as a one-time purchase
+      // (`mode: 'payment'`); the subscription path ignores it, and the other
+      // vendors price the product server-side.
+      priceFor(tier, data.interval).amountUsd,
     )
   })
 

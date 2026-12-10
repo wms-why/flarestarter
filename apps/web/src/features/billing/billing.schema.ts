@@ -43,6 +43,10 @@ export const processedWebhookEvents = sqliteTable('processed_webhook_events', {
   // 'pending' = 已认领未落库（apply 中/曾中途死掉）；'done' = 已应用。D1 无跨语句事务，
   // 认领与落库间的宕机窗口靠「陈旧 pending 可被重试接管」闭合（见 handleWebhook）。
   status: text('status').notNull().default('done'),
-})
+}, (t) => [
+  // `runCleanup` prunes by age (`WHERE processed_at < now - retention`) and the
+  // stale-claim takeover reads a single row by eventId.
+  index('processed_webhook_events_processed_at_idx').on(t.processedAt),
+])
 
 export type Subscription = typeof subscription.$inferSelect

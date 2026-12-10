@@ -150,6 +150,7 @@ export function createCreemProvider(env: CreemEnv): PaymentProvider {
       const userId = typeof metadata.userId === 'string' ? metadata.userId : null
       const planId = typeof metadata.plan === 'string' ? metadata.plan : null
       const productId = readPolymorphicId(object.product)
+        ?? readPolymorphicId(subscription?.product)
         ?? (typeof metadata.productId === 'string' ? metadata.productId : null)
       const customerId = readPolymorphicId(object.customer)
       const subscriptionId = readPolymorphicId(subscription) ?? readPolymorphicId(order)
@@ -157,13 +158,11 @@ export function createCreemProvider(env: CreemEnv): PaymentProvider {
       const occurredAt = typeof payload.created_at === 'number' ? payload.created_at * 1000 : undefined
       const vendorStatus = typeof subscription?.status === 'string' ? subscription.status : 'active'
 
-      // The plan comes from metadata when present (authored by us), otherwise
-      // from resolving the product id against plans.ts — never from the
-      // client's word alone.
-      // Metadata is echoed back from what WE wrote at checkout, so it is a hint,
-      // not authority: an unrecognised value falls through to the product-id
-      // lookup, which is derived from plans.ts rather than from the wire.
-      const plan = asPlan(planId) ?? tierForProduct('creem', productId)?.id ?? null
+      // The plan comes from the product id first, then from metadata when the
+      // product is not one of ours. `metadata.plan` is what WE wrote at checkout
+      // and is never rewritten by the Customer Portal, so letting it win would
+      // pin an upgraded (pro → enterprise) subscriber to their old tier forever.
+      const plan = tierForProduct('creem', productId)?.id ?? asPlan(planId) ?? null
 
       const base = {
         eventId,
@@ -173,6 +172,13 @@ export function createCreemProvider(env: CreemEnv): PaymentProvider {
       }
 
       if (type === 'purchase.completed') {
+        // A `checkout.completed` for a recurring product is the *first payment of
+        // a subscription*, not a lifetime buy. Treating it as one would flip the
+        // row to `lifetime`, cancel the live subscription at Creem and stop
+        // future billing — the subscription lifecycle is already driven by the
+        // `subscription.*` events below.
+        if (readPolymorphicId(object.subscription) != null) return { type: 'ignored', eventId }
+
         // A product id that maps to a credit pack is a credit top-up, not a
         // lifetime grant — route it to the credits ledger instead.
         const classified = classifyPurchase('creem', productId)

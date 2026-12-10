@@ -24,6 +24,7 @@ CREATE TABLE `rateLimit` (
 );
 --> statement-breakpoint
 CREATE INDEX `rateLimit_key_idx` ON `rateLimit` (`key`);--> statement-breakpoint
+CREATE INDEX `rateLimit_last_request_idx` ON `rateLimit` (`last_request`);--> statement-breakpoint
 CREATE TABLE `session` (
 	`id` text PRIMARY KEY NOT NULL,
 	`expires_at` integer NOT NULL,
@@ -39,6 +40,7 @@ CREATE TABLE `session` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `session_token_unique` ON `session` (`token`);--> statement-breakpoint
 CREATE INDEX `session_userId_idx` ON `session` (`user_id`);--> statement-breakpoint
+CREATE INDEX `session_expires_at_idx` ON `session` (`expires_at`);--> statement-breakpoint
 CREATE TABLE `user` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
@@ -64,12 +66,14 @@ CREATE TABLE `verification` (
 );
 --> statement-breakpoint
 CREATE INDEX `verification_identifier_idx` ON `verification` (`identifier`);--> statement-breakpoint
+CREATE INDEX `verification_expires_at_idx` ON `verification` (`expires_at`);--> statement-breakpoint
 CREATE TABLE `processed_webhook_events` (
 	`event_id` text PRIMARY KEY NOT NULL,
 	`processed_at` integer NOT NULL,
 	`status` text DEFAULT 'done' NOT NULL
 );
 --> statement-breakpoint
+CREATE INDEX `processed_webhook_events_processed_at_idx` ON `processed_webhook_events` (`processed_at`);--> statement-breakpoint
 CREATE TABLE `subscription` (
 	`id` text PRIMARY KEY NOT NULL,
 	`user_id` text NOT NULL,
@@ -104,6 +108,8 @@ CREATE TABLE `credit_account` (
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE INDEX `credit_account_period_key_idx` ON `credit_account` (`period_key`);--> statement-breakpoint
+CREATE INDEX `credit_account_balance_idx` ON `credit_account` (`balance`);--> statement-breakpoint
 CREATE TABLE `credit_ledger` (
 	`id` text PRIMARY KEY NOT NULL,
 	`user_id` text NOT NULL,
@@ -113,10 +119,10 @@ CREATE TABLE `credit_ledger` (
 	`idempotency_key` text NOT NULL,
 	`ref` text,
 	`note` text,
-	`created_at` integer NOT NULL,
-	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
+	`created_at` integer NOT NULL
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `credit_ledger_idempotency_key_unique` ON `credit_ledger` (`idempotency_key`);--> statement-breakpoint
 CREATE INDEX `credit_ledger_user_created_idx` ON `credit_ledger` (`user_id`,`created_at`);--> statement-breakpoint
-CREATE INDEX `credit_ledger_ref_idx` ON `credit_ledger` (`ref`);
+CREATE INDEX `credit_ledger_ref_idx` ON `credit_ledger` (`ref`);--> statement-breakpoint
+CREATE INDEX `credit_ledger_created_at_idx` ON `credit_ledger` (`created_at`);

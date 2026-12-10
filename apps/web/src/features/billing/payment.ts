@@ -9,6 +9,15 @@ export interface CheckoutInput {
   /** Vendor product/plan id, resolved from `plans.ts` before we get here. */
   productId: string
   mode: 'subscription' | 'payment'
+  /**
+   * Price of the order, in USD, for one-time purchases.
+   *
+   * PayPal's Orders v2 API requires it on `purchase_units[0].amount`; the other
+   * vendors price the product server-side, so this is optional everywhere else.
+   * A `mode: 'payment'` checkout without it is refused by the PayPal adapter
+   * rather than being created for an invented amount.
+   */
+  amountUsd?: number
   successUrl: string
   cancelUrl: string
   /**

@@ -71,9 +71,10 @@ describe('env requirements stay honest', () => {
 })
 
 test('env-validate accepts exactly the vendor ids this catalog ships', () => {
-  // `KNOWN_BILLING_PROVIDERS` is spelled out in `lib/env-validate.ts` instead of
-  // imported (lib must not depend on features). This is the assertion that keeps
-  // the copy honest: add a vendor here and forget that list, and boot-time
-  // validation starts rejecting the new id.
+  // `KNOWN_BILLING_PROVIDERS` and `PROVIDER_IDS` are now the same constant: the
+  // roster moved to `lib/billing-providers.ts`, importable from both `lib` (env
+  // validation) and `features` (catalog, credit packs) without breaking the
+  // lib → features ban. The assertion stays as the tripwire if a second copy
+  // ever appears.
   expect([...KNOWN_BILLING_PROVIDERS].sort()).toEqual([...PROVIDER_IDS].sort())
 })

@@ -14,8 +14,10 @@
  *     `cloudflare:workers` and does not resolve in a browser.
  *  3. No hardcoded product name in `src/**`. Brand is configuration
  *     (`src/lib/brand.ts`); copy uses the `{app}` placeholder.
- *  4. No new import cycles. One is known (billing ↔ credits) and allowlisted
- *     with a TODO; anything else fails, so the graph can only get cleaner.
+ *  4. No import cycles anywhere in `src/**`. The graph is acyclic; the guard
+ *     exists so it stays that way (Phase 4 removed the last one, billing ↔
+ *     credits, by moving the shared provider roster to `src/lib` and splitting
+ *     the read-only subscription query out of `billing.server`).
  *
  * Follows the same shape as the `i18n.*.node.test.ts` gates: walk the real tree,
  * parse it, assert on the AST rather than on grep output.
@@ -440,13 +442,13 @@ test('the boot payload never reads the admin-only Rust switch', () => {
 /**
  * Cycles that are known and scheduled for removal.
  *
- * Every file in the offending strongly-connected component must live under one of
- * these directories, so the allowlist cannot quietly cover a *new* cycle that
- * happens to touch billing or credits. Phase 4 decouples billing from credits;
- * this list must then be empty.
+ * Empty, and it must stay that way: the whole static import graph of `src/**`
+ * is acyclic. The allowlist mechanism is kept (rather than asserting directly)
+ * so a future exception has to be written down, with every member of the
+ * strongly-connected component enumerated — it cannot quietly cover a *new*
+ * cycle that happens to touch the same directories.
  */
-// TODO(Phase 4): remove when billing ↔ credits is decoupled
-const ALLOWED_CYCLES: readonly (readonly string[])[] = [['src/features/billing/', 'src/features/credits/']]
+const ALLOWED_CYCLES: readonly (readonly string[])[] = []
 
 test('the static import graph has no cycles outside the allowlist', () => {
   // Type-only imports are erased, and dynamic imports are evaluated at call time

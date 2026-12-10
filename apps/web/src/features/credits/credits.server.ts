@@ -18,6 +18,7 @@ import type { DB } from '@/db/client'
 import { creditAccount, creditLedger, type CreditAccount, type CreditLedgerKind, type CreditLedgerRow } from './credits.schema'
 import { rawD1, toQuery } from '@/db/raw'
 import { effectivePlanForCredits, monthlyGrantFor, periodKeyFor } from './credits.core'
+import { readEntitlement } from '../billing/subscription-read.server'
 import type { Plan } from '../billing/plans'
 import { asPlan } from '../billing/plans'
 
@@ -60,6 +61,7 @@ export type ConsumeResult =
   | { ok: false; reason: 'insufficient_credits' }
 
 export interface LedgerListOptions {
+  /** 0-based page index (same base as `clampPage` and `getAdminLedger`). */
   page: number
   pageSize: number
 }
@@ -83,7 +85,7 @@ export async function getCreditAccount(
   now: number,
   opts?: { plan?: Plan; role?: string | null },
 ): Promise<CreditAccountView> {
-  await ensureAccount(db, userId, now)
+  await ensureCreditAccount(db, userId, now)
   const row = await accountRow(db, userId)
 
   const currentPeriod = periodKeyFor(now)
@@ -112,8 +114,14 @@ async function accountRow(db: DB, userId: string): Promise<CreditAccount> {
   return row
 }
 
-/** Ensure the account row exists (idempotent, no grant). */
-async function ensureAccount(db: DB, userId: string, now: number): Promise<void> {
+/** Ensure the account row exists (idempotent, no grant).
+ *
+ * Exported because the billing hooks must create the row *before* granting an
+ * upgrade top-up: `applyCreditDelta`'s INSERT is conditioned on the account
+ * existing, so a brand-new user (free → pro on their first payment) would
+ * otherwise silently receive nothing.
+ */
+export async function ensureCreditAccount(db: DB, userId: string, now: number): Promise<void> {
   await db.insert(creditAccount).values({
     userId,
     balance: 0,
@@ -139,9 +147,10 @@ function toView(row: CreditAccount): CreditAccountView {
  * Resolve the plan/role used for credit grants.
  *
  * When the caller supplies `plan`, it wins. Otherwise the subscription row's
- * `lifetime`/`plan`/`status` are resolved through `getEntitlementFor` (lazy
- * import avoids a hard cycle with the billing server); a missing subscription
- * row yields `free`. The user's `role` column is read so an admin bypasses the
+ * `lifetime`/`plan`/`status` are resolved through the read-only entitlement
+ * query in `billing/subscription-read.server` (which imports no credits code,
+ * so this edge is one-way: credits → billing). A missing subscription row
+ * yields `free`. The user's `role` column is read so an admin bypasses the
  * paywall.
  */
 async function resolvePlanAndRole(
@@ -150,8 +159,7 @@ async function resolvePlanAndRole(
   opts?: { plan?: Plan; role?: string | null },
 ): Promise<{ plan: Plan; role: string | null }> {
   if (opts?.plan) return { plan: opts.plan, role: opts.role ?? null }
-  const { getEntitlementFor } = await import('../billing/billing.server')
-  const ent = await getEntitlementFor(db, userId)
+  const ent = await readEntitlement(db, userId)
   const plan = asPlan(ent.plan) ?? 'free'
   // The role lives on the user table. It is keyed by id, not by an owner
   // column, so this is a plain lookup rather than an ownership filter.
@@ -252,7 +260,9 @@ export async function applyCreditDelta(
   const updateSql = sql`UPDATE credit_account
     SET balance = balance ${delta >= 0 ? sql`+ ${delta}` : sql`- ${-delta}`},
         period_key = CASE WHEN ${kind} IN ('grant.monthly','grant.upgrade') THEN ${periodKeyFor(now)} ELSE period_key END,
-        period_grant = CASE WHEN ${kind} = 'grant.monthly' THEN ${delta >= 0 ? delta : 0} ELSE period_grant END,
+        period_grant = CASE WHEN ${kind} = 'grant.monthly' THEN ${delta >= 0 ? delta : 0}
+                            WHEN ${kind} = 'grant.upgrade' THEN period_grant + ${delta >= 0 ? delta : 0}
+                            ELSE period_grant END,
         lifetime_purchased = lifetime_purchased + CASE WHEN ${delta} > 0 AND ${kind} IN ('purchase','grant.monthly','grant.upgrade') THEN ${delta} ELSE 0 END,
         lifetime_consumed = lifetime_consumed + CASE WHEN ${delta} < 0 THEN ${-delta} ELSE 0 END,
         updated_at = ${now}
@@ -315,22 +325,14 @@ export async function grantCredits(
     throw new Error('grantCredits: a negative delta requires an explicit idempotencyKey')
   }
 
-  // Negative deltas route through consumeCredits so the insufficient-credits
-  // semantics are shared (grantCredits is normally a credit source).
-  if (delta < 0) {
-    const result = await consumeCredits(db, {
-      userId: input.userId,
-      cost: -delta,
-      idempotencyKey,
-      ref: input.ref,
-      note: input.note,
-    }, now)
-    return result.ok
-      ? { granted: true, balance: result.balance }
-      : { granted: false, balance: (await accountRowOrNull(db, input.userId))?.balance ?? 0 }
-  }
-
-  await applyCreditDelta(db, {
+  // Negative deltas go through `applyCreditDelta` directly with the caller's
+  // `kind` — NOT through `consumeCredits`. Routing a clawback/adjustment through
+  // the consume path rewrote its kind to `'consume'`, so an admin's `adjust` and
+  // a refund both became indistinguishable from metered usage in the audit
+  // trail. The overdraft guard is unchanged: `applyCreditDelta`'s INSERT is
+  // conditioned on `balance + delta >= 0`, so an over-large debit still fails
+  // instead of going negative.
+  const applied = await applyCreditDelta(db, {
     userId: input.userId,
     delta,
     kind: input.kind,
@@ -341,9 +343,8 @@ export async function grantCredits(
   })
 
   const acct = await accountRowOrNull(db, input.userId)
-  const balance = acct?.balance ?? 0
-  const ledgerRows = await db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, idempotencyKey))
-  return { granted: ledgerRows.length > 0, balance }
+  const balance = acct?.balance ?? (applied.balanceAfter ?? 0)
+  return { granted: applied.applied, balance }
 }
 
 /**
@@ -401,21 +402,42 @@ export async function consumeCredits(
   if (result.applied) {
     return { ok: true, balance: result.balanceAfter ?? 0, balanceAfter: result.balanceAfter ?? 0 }
   }
-  // Guard rejected: either a concurrent request already consumed this key
-  // (then the ledger row exists — but we would have returned applied above) or
-  // the balance is too low.
-  const acct = await accountRowOrNull(db, input.userId)
-  const balance = acct?.balance ?? 0
-  return balance >= input.cost
-    ? { ok: true, balance, balanceAfter: balance }
-    : { ok: false, reason: 'insufficient_credits' }
+
+  // `applied: false` means the guarded debit was refused. That is either an
+  // insufficient balance **or** a replay of a key that already exists (a retry
+  // of the same unit of work) — and only the second one may answer `ok: true`.
+  //
+  // The old code answered `ok: true` purely because a re-read showed
+  // `balance >= cost`. That was a TOCTOU false positive: a concurrent consumer
+  // can win the race, drop the balance, and then have someone else top it back
+  // up before this re-read — the caller would report success for a charge that
+  // was never recorded, i.e. free work. Check the ledger by key instead: a row
+  // there proves *this* charge was already applied.
+  const replayed = await db
+    .select({ id: creditLedger.id, balanceAfter: creditLedger.balanceAfter })
+    .from(creditLedger)
+    .where(eq(creditLedger.idempotencyKey, idempotencyKey))
+  const row = replayed[0]
+  if (row) {
+    const acct = await accountRowOrNull(db, input.userId)
+    const balance = acct?.balance ?? row.balanceAfter
+    return { ok: true, balance, balanceAfter: row.balanceAfter }
+  }
+  return { ok: false, reason: 'insufficient_credits' }
 }
 
 // ---------------------------------------------------------------------------
 // Ledger listing
 // ---------------------------------------------------------------------------
 
-/** Paginated, newest-first ledger for one user (ownership-scoped). */
+/**
+ * Paginated, newest-first ledger for one user (ownership-scoped).
+ *
+ * `page` is a **0-based** index, the same base `clampPage` produces and
+ * `getAdminLedger` uses. It used to be 1-based here while every caller passed
+ * `page: 0` for the first page — `max(0, (0 - 1) * size)` collapsed to the same
+ * offset, so page 2 silently re-rendered page 1.
+ */
 export async function listLedger(
   db: DB,
   userId: string,
@@ -424,7 +446,7 @@ export async function listLedger(
   const d1 = rawD1(db)
   const totalRows = await db.select({ n: sql<number>`count(*)` }).from(creditLedger).where(eq(creditLedger.userId, userId))
   const total = Number(totalRows[0]?.n ?? 0)
-  const offset = Math.max(0, (opts.page - 1) * opts.pageSize)
+  const offset = Math.max(0, opts.page) * opts.pageSize
   const pageSql = sql`SELECT id, user_id, delta, balance_after, kind, idempotency_key, ref, note, created_at
        FROM credit_ledger
       WHERE ${eq(creditLedger.userId, userId)}
@@ -453,24 +475,37 @@ export async function listLedger(
 /**
  * Recompute the balance from the ledger and repair the cached `balance` if it
  * has drifted. Returns whether a correction was made.
+ *
+ * **One statement, both halves.** The old version read every ledger row into the
+ * Worker, summed in JS, then wrote the result — two steps a concurrent movement
+ * could land between, so "repair" could itself introduce drift (and a large
+ * ledger meant a large allocation inside the Worker). Now SQLite computes
+ * `COALESCE(SUM(delta), 0)` and writes it in the same statement, conditioned on
+ * the cached balance actually differing, so `meta.changes` is the drift flag and
+ * no row data crosses into Worker memory.
  */
 export async function reconcileAccount(
   db: DB,
   userId: string,
 ): Promise<{ drifted: boolean; balance: number }> {
-  const rows = await db.select({ delta: creditLedger.delta }).from(creditLedger).where(eq(creditLedger.userId, userId))
-  const sum = rows.reduce((acc, r) => acc + r.delta, 0)
-  const acct = await accountRowOrNull(db, userId)
-  if (!acct) {
-    return { drifted: false, balance: sum }
-  }
-  if (acct.balance !== sum) {
-    await db.update(creditAccount)
-      .set({ balance: sum, updatedAt: new Date(Date.now()) })
-      .where(eq(creditAccount.userId, userId))
-    return { drifted: true, balance: sum }
-  }
-  return { drifted: false, balance: sum }
+  const d1 = rawD1(db)
+  const repaired = await d1
+    .prepare(
+      `UPDATE credit_account
+          SET balance = (SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE user_id = ?),
+              updated_at = ?
+        WHERE user_id = ?
+          AND balance <> (SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE user_id = ?)`,
+    )
+    .bind(userId, Date.now(), userId, userId)
+    .run()
+
+  const sum = await d1
+    .prepare('SELECT COALESCE(SUM(delta), 0) AS total FROM credit_ledger WHERE user_id = ?')
+    .bind(userId)
+    .first<{ total: number | null }>()
+
+  return { drifted: (repaired.meta?.changes ?? 0) > 0, balance: Number(sum?.total ?? 0) }
 }
 
 // ---------------------------------------------------------------------------

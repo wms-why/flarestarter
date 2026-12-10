@@ -9,9 +9,7 @@
 import type { Plan, PlanTier } from '../billing/plans'
 import { planTiers } from '../billing/plans'
 import type { Locale } from '@/features/i18n/locale'
-import type { BillingEnv } from '../billing/providers/registry'
-import { disabledProviderReason, hasRequiredSecrets } from '../billing/providers/registry'
-import type { ProviderId } from '../billing/providers/catalog'
+import type { ProviderId } from '@/lib/billing-providers'
 import type { CreditPack } from './credit-packs'
 import { packForProduct } from './credit-packs'
 
@@ -109,42 +107,13 @@ export function classifyPurchase(providerId: ProviderId, productId: string | nul
   return productId ? { kind: 'lifetime' } : { kind: 'unknown' }
 }
 
-export type PackResolution = { ok: true; productId: string } | { ok: false; reason: string }
-
-/**
- * The single authority on "can this vendor sell this credit pack?".
- *
- * Checks, in order: the provider switch → the vendor's secrets → the pack's
- * configured product id for that vendor → and finally the PayPal `P-` guard
- * (a `P-` prefixed id is a subscription plan id and would take the subscription
- * path, not the credit path). `reason` is operator-actionable English, matching
- * `resolvePurchase`.
- */
-export function resolveCreditPack(env: BillingEnv, pack: CreditPack, provider: ProviderId): PackResolution {
-  const notForSale = disabledProviderReason(env, provider)
-  if (notForSale) return { ok: false, reason: notForSale }
-
-  if (!hasRequiredSecrets(env, provider)) {
-    return { ok: false, reason: `Provider "${provider}" is enabled but its secrets are not set on this Worker.` }
-  }
-
-  const productId = pack.productIds[provider]
-  if (!productId) {
-    return { ok: false, reason: `Provider "${provider}" does not sell the "${pack.id}" credit pack.` }
-  }
-
-  // PayPal routes on the `P-` prefix. An id without it silently becomes a
-  // one-time order that PayPal then rejects, so refuse it up front — the same
-  // guard `resolvePurchase` applies to subscription plans.
-  if (provider === 'paypal' && productId.startsWith('P-')) {
-    return {
-      ok: false,
-      reason: `The PayPal product id for the "${pack.id}" credit pack must not start with "P-" (that is a subscription plan id); plans.ts has "${productId}".`,
-    }
-  }
-
-  return { ok: true, productId }
-}
+// `resolveCreditPack` — the *permission* half of pack purchasing — deliberately
+// does NOT live here. It needs the provider registry (switches + secret
+// presence), and every provider adapter imports `classifyPurchase` from this
+// module; keeping the registry import here would rebuild the
+// `providers/* → credits.core → providers/registry → providers/*` cycle that
+// Phase 4 removed. It now lives in `./credit-pack-resolution.ts`, which only
+// server-side callers (billing.server, credits.serverfn) reach.
 
 // Re-exported so callers can reach the tier type without a second import.
 export type { Plan, PlanTier, Locale, ProviderId }

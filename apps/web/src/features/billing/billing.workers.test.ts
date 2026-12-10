@@ -21,6 +21,8 @@ import { handleWebhook, applyDomainEvent, getEntitlementFor, cancelSubscriptions
 import type { PaymentProvider } from './payment'
 import type { DomainEvent } from './entitlement'
 import { seedUserAndSubscription } from './test-helpers'
+import { seedUser } from '@/features/credits/test-helpers'
+import { createPaypalProvider } from './providers/paypal'
 
 // ---------------------------------------------------------------------------
 // Schema bootstrap — runs once before any test in this file
@@ -1334,5 +1336,182 @@ describe('18. an unresolvable product id is refused, not silently downgraded', (
     }
     expect((await getEntitlementFor(db, userId)).plan).toBe('pro')
     expect(errs).toHaveLength(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 16. Stale pending markers are taken over with an atomic CAS
+// ---------------------------------------------------------------------------
+describe('16. stale webhook claims cannot be double-applied', () => {
+  /** The event a retry would deliver. */
+  function upsert(userId: string, eventId: string): DomainEvent {
+    return {
+      type: 'subscription.upserted',
+      eventId,
+      providerId: 'stripe',
+      userId,
+      customerId: null,
+      subscriptionId: 'sub_takeover',
+      status: 'active',
+      plan: 'pro',
+      productId: null,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+    }
+  }
+
+  test('two concurrent retries of a dead claim apply the event exactly once', async () => {
+    const db = createDb(env.DB)
+    const userId = `tk-${crypto.randomUUID()}`
+    await seedUserAndSubscription(db, { userId, customerId: `cus_tk_${crypto.randomUUID().slice(0, 8)}` })
+    const now = Date.now()
+    const eventId = `stripe:evt_tk_${crypto.randomUUID()}`
+    // A dead execution: claimed five minutes ago, never finalized.
+    await db.insert(processedWebhookEvents).values({
+      eventId,
+      processedAt: new Date(now - 5 * 60_000),
+      status: 'pending',
+    })
+
+    let applied = 0
+    const slowApply: Apply = async () => {
+      applied++
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      return null
+    }
+
+    const statuses = await Promise.all([
+      fire(db, upsert(userId, eventId.slice('stripe:'.length)), now, slowApply),
+      fire(db, upsert(userId, eventId.slice('stripe:'.length)), now + 10, slowApply),
+    ])
+
+    // The CAS is the point: only one of the two can win the takeover, so the
+    // event is applied once. An unconditional UPDATE let both in.
+    expect(applied).toBe(1)
+    expect(statuses.every((s) => s === 200 || s === 500)).toBe(true)
+
+    const marker = await db.select().from(processedWebhookEvents).where(eq(processedWebhookEvents.eventId, eventId))
+    expect(marker[0]?.status).toBe('done')
+  })
+
+  test('an in-flight claim inside the window is not taken over', async () => {
+    const db = createDb(env.DB)
+    const userId = `tk-live-${crypto.randomUUID()}`
+    await seedUserAndSubscription(db, { userId, customerId: `cus_tkl_${crypto.randomUUID().slice(0, 8)}` })
+    const now = Date.now()
+    const eventId = `stripe:evt_tkl_${crypto.randomUUID()}`
+    await db.insert(processedWebhookEvents).values({
+      eventId,
+      processedAt: new Date(now - 1_000), // 1s ago: still in flight
+      status: 'pending',
+    })
+
+    let applied = 0
+    const status = await fire(db, upsert(userId, eventId.slice('stripe:'.length)), now, async () => {
+      applied++
+      return null
+    })
+
+    expect(status).toBe(500) // let the vendor retry later
+    expect(applied).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 17. startCheckout forwards the price for one-time checkouts (PayPal Orders v2)
+// ---------------------------------------------------------------------------
+describe('17. startCheckout prices one-time (PayPal) checkouts', () => {
+  /** Records every request PayPal would have received. */
+  function stubPaypal(routes: Record<string, unknown>) {
+    const calls: { url: string; body: unknown }[] = []
+    const impl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      const raw = typeof init?.body === 'string' ? init.body : undefined
+      calls.push({ url, body: raw && raw.trimStart().startsWith('{') ? JSON.parse(raw) : raw })
+      const match = Object.entries(routes).find(([suffix]) => url.endsWith(suffix))
+      if (!match) throw new Error(`unstubbed request: ${url}`)
+      return new Response(JSON.stringify(match[1]), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }) as unknown as typeof fetch
+    return { impl, calls }
+  }
+
+  const PAYPAL_ENV = {
+    PAYPAL_CLIENT_ID: 'cid',
+    PAYPAL_CLIENT_SECRET: 'csecret',
+    PAYPAL_WEBHOOK_ID: 'WH-1',
+    PAYPAL_ENV: 'sandbox',
+  }
+
+  test("a mode: 'payment' tier checkout sends the tier amount and a unique invoice id", async () => {
+    const db = createDb(env.DB)
+    const userId = `co-${crypto.randomUUID()}`
+    await seedUser(db, userId) // user row only — nothing to reject as "already subscribed"
+
+    const { impl, calls } = stubPaypal({
+      '/v1/oauth2/token': { access_token: 'tok' },
+      '/v2/checkout/orders': {
+        id: 'O-tier',
+        links: [{ rel: 'approve', href: 'https://www.sandbox.paypal.com/checkoutnow?token=O-tier' }],
+      },
+    })
+
+    const { url } = await startCheckout(
+      db,
+      createPaypalProvider(PAYPAL_ENV, impl),
+      { id: userId, email: `${userId}@t.io` },
+      'CRED-lifetime-tier',
+      'https://app.test/s',
+      'https://app.test/c',
+      Date.now(),
+      'payment',
+      'pro',
+      // The tier's price, as `actions.ts` now forwards it.
+      9,
+    )
+
+    expect(url).toContain('checkoutnow')
+    const order = calls.find((c) => c.url.endsWith('/v2/checkout/orders'))!
+    expect(order.body).toMatchObject({
+      intent: 'CAPTURE',
+      purchase_units: [{
+        reference_id: 'CRED-lifetime-tier',
+        invoice_id: expect.stringMatching(/^CRED-lifetime-tier::[0-9a-f-]{36}$/),
+        amount: { currency_code: 'USD', value: '9.00' },
+      }],
+    })
+
+    // The row is created for the vendor that owns the checkout, so the webhook
+    // is allowed to update it.
+    const rows = await db.select().from(subscription).where(eq(subscription.userId, userId))
+    expect(rows[0]?.provider).toBe('paypal')
+  })
+
+  test('a subscription checkout still works without an amount', async () => {
+    const db = createDb(env.DB)
+    const userId = `co-sub-${crypto.randomUUID()}`
+    await seedUser(db, userId)
+
+    const { impl, calls } = stubPaypal({
+      '/v1/oauth2/token': { access_token: 'tok' },
+      '/v1/billing/subscriptions': {
+        id: 'I-tier',
+        links: [{ rel: 'approve', href: 'https://www.sandbox.paypal.com/webapps/billing/subscriptions?x=1' }],
+      },
+    })
+
+    const { url } = await startCheckout(
+      db,
+      createPaypalProvider(PAYPAL_ENV, impl),
+      { id: userId, email: `${userId}@t.io` },
+      'P-PRO-MONTHLY',
+      'https://app.test/s',
+      'https://app.test/c',
+      Date.now(),
+      'subscription',
+      'pro',
+    )
+
+    expect(url).toContain('sandbox.paypal.com')
+    expect(calls.some((c) => c.url.endsWith('/v1/billing/subscriptions'))).toBe(true)
   })
 })

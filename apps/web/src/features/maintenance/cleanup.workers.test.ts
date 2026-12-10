@@ -84,3 +84,34 @@ describe('runCleanup', () => {
     expect((await db.select().from(processedWebhookEvents).where(eq(processedWebhookEvents.eventId, `evt-new-${tag}`))).length).toBe(1)
   })
 })
+
+describe('bounded batches', () => {
+  test('a run deletes at most maxBatches × batchSize per table, never an unbounded sweep', async () => {
+    // Cleanup used to run one unbounded `DELETE … RETURNING id`, loading every
+    // deleted id into Worker memory. With a small batch bound the cap is
+    // observable: three expired sessions, room for two.
+    const db = createDb(env.DB)
+    const now = Date.now()
+    const uid = await seedUser(db, now)
+    const ids = [1, 2, 3].map((i) => `s-cap-${i}-${uid}`)
+    await db.insert(session).values(ids.map((id) => ({
+      id,
+      token: `tok-${id}`,
+      userId: uid,
+      expiresAt: new Date(now - HOUR),
+      createdAt: new Date(now),
+      updatedAt: new Date(now),
+    })))
+
+    const capped = await runCleanup(db, now, { batchSize: 1, maxBatches: 2 })
+    expect(capped.sessions).toBeGreaterThanOrEqual(2)
+    expect(capped.sessions).toBeLessThanOrEqual(2)
+
+    const left = await db.select().from(session).where(eq(session.userId, uid))
+    expect(left).toHaveLength(1)
+
+    // The next run picks up what this one could not reach.
+    await runCleanup(db, now, { batchSize: 1, maxBatches: 2 })
+    expect(await db.select().from(session).where(eq(session.userId, uid))).toHaveLength(0)
+  })
+})

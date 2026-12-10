@@ -1,7 +1,8 @@
 import { and, eq, inArray, notInArray, or } from 'drizzle-orm'
 import type { DB } from '@/db/client'
 import { subscription, processedWebhookEvents } from './billing.schema'
-import { resolveEntitlement, isActivePro, ENTITLING_STATUS_LIST, type DomainEvent, type Entitlement, type BillingTransition } from './entitlement'
+import { isActivePro, ENTITLING_STATUS_LIST, type DomainEvent, type Entitlement, type BillingTransition } from './entitlement'
+import { readEntitlement } from './subscription-read.server'
 import { rawD1 } from '@/db/raw'
 import type { PaymentProvider } from './payment'
 import { runBillingHooks } from './hooks'
@@ -11,18 +12,17 @@ import { isProviderId } from './providers/catalog'
 import { creditAccount, creditLedger } from '@/features/credits/credits.schema'
 import { applyCreditDelta, grantCredits, type GrantInput } from '@/features/credits/credits.server'
 import { packById } from '@/features/credits/credit-packs'
-import { resolveCreditPack } from '@/features/credits/credits.core'
+import { resolveCreditPack } from '@/features/credits/credit-pack-resolution'
 import { createLogger } from '@/lib/logger'
 import { reportError } from '@/server/error-reporting'
-import { paidPlanIds } from './plans'
+import { paidPlanIds, asPlan, isAtLeastTier, type Plan } from './plans'
 
 const log = createLogger('billing')
 
-/** 读用户 entitlement（经归属缝）。 */
+/** 读用户 entitlement（经归属缝）。只读查询住在 `subscription-read.server`，
+ *  这样 credits 切片可以直接用它而不用 import 本文件（否则就是运行期环）。 */
 export async function getEntitlementFor(db: DB, userId: string): Promise<Entitlement> {
-  const rows = await db.select().from(subscription).where(eq(subscription.userId, userId))
-  const row = rows[0]
-  return resolveEntitlement(row ? { status: row.status, plan: row.plan, currentPeriodEnd: row.currentPeriodEnd, lifetime: row.lifetime, paymentFailedAt: row.paymentFailedAt, provider: row.provider } : null)
+  return readEntitlement(db, userId)
 }
 
 /** 定位某事件对应的订阅行。
@@ -42,6 +42,85 @@ async function findRowForEvent(db: DB, event: DomainEvent) {
     return rows[0]
   }
   return undefined
+}
+
+/** How many times a clawback may re-read the balance, in one refund. */
+export const MAX_CLAWBACK_ATTEMPTS = 3
+
+/** One debit attempt for {@link clawBackInBatches}. */
+export interface ClawbackDebit {
+  userId: string
+  delta: number
+  kind: 'refund'
+  idempotencyKey: string
+  ref: string | null
+  note: string
+  now: number
+}
+
+/**
+ * Apply a refund clawback with a bounded retry, re-reading the balance after a
+ * refused debit.
+ *
+ * Extracted from `reverseCreditPurchase` (and taking the debit as a parameter)
+ * because the failure mode is a race: the pre-read balance is stale by the time
+ * the guarded debit runs. Injecting the debit is what makes that window
+ * reproducible in a test — the orchestration itself is pure, so the retry
+ * accounting is pinned without hoping a real interleaving happens.
+ *
+ * The guarded debit inside `applyCreditDelta` is the authority on what is
+ * allowed: it refuses a delta that would go negative, so every attempt is
+ * already clamped. This loops at most `MAX_CLAWBACK_ATTEMPTS` times, then writes
+ * one `delta: 0` audit row so the refund is still recorded — a fully spent pack
+ * (or a concurrently drained balance) must leave a trace, not silence.
+ */
+export async function clawBackInBatches(
+  input: {
+    userId: string
+    /** How much the buyer was originally granted for the refunded pack. */
+    granted: number
+    /** Balance read before the first attempt (may be stale). */
+    balance: number
+    idempotencyKey: string
+    paymentRef: string
+    now: number
+  },
+  debit: (input: ClawbackDebit) => Promise<{ applied: boolean; balanceAfter: number | null }>,
+): Promise<{ applied: boolean }> {
+  let remaining = Math.max(0, input.balance)
+
+  for (let attempt = 1; attempt <= MAX_CLAWBACK_ATTEMPTS && remaining > 0; attempt++) {
+    const reversed = Math.min(input.granted, remaining)
+    const note = reversed < input.granted
+      ? `refund of credit pack purchase, clamped from ${input.granted} to remaining balance ${reversed}`
+      : 'refund of credit pack purchase'
+
+    const result = await debit({
+      userId: input.userId,
+      delta: -reversed,
+      kind: 'refund',
+      idempotencyKey: input.idempotencyKey,
+      ref: input.paymentRef,
+      note,
+      now: input.now,
+    })
+    if (result.applied) return { applied: true }
+
+    // No ledger row exists for this key yet and the debit was refused: the
+    // balance dropped under us. Retry against what is actually left.
+    remaining = Math.max(0, result.balanceAfter ?? 0)
+  }
+
+  await debit({
+    userId: input.userId,
+    delta: 0,
+    kind: 'refund',
+    idempotencyKey: input.idempotencyKey,
+    ref: input.paymentRef,
+    note: `refund of credit pack purchase, nothing left to reclaim (granted ${input.granted}, balance ${remaining})`,
+    now: input.now,
+  })
+  return { applied: false }
 }
 
 /**
@@ -125,44 +204,30 @@ async function reverseCreditPurchase(
 
   // `applyCreditDelta`'s own guard refuses a debit that would go negative, so
   // asking for the full grant is safe: whatever remains is what gets reversed.
-  // Read the balance first only to decide whether a clamp happened, for the note.
+  // The pre-read only sizes the first attempt (and the audit note).
+  //
+  // **Bounded retry.** Between that read and the guarded UPDATE, a concurrent
+  // consume can drain the balance, so `applyCreditDelta` returns
+  // `applied: false`. Silently returning `true` there was a clawback that never
+  // happened (and, worse, hid the fact that the debit was refused): the buyer
+  // keeps the credits of a refunded pack. `clawBackInBatches` re-reads what is
+  // actually left and retries, so the refund always lands as far as it can.
   const accountRows = await db
     .select({ balance: creditAccount.balance })
     .from(creditAccount)
     .where(eq(creditAccount.userId, targetUserId))
-  const balance = accountRows[0]?.balance ?? 0
-  const reversed = Math.min(granted, Math.max(0, balance))
 
-  const note = reversed < granted
-    ? `refund of credit pack purchase, clamped from ${granted} to remaining balance ${reversed}`
-    : 'refund of credit pack purchase'
-
-  if (reversed > 0) {
-    await applyCreditDelta(db, {
+  await clawBackInBatches(
+    {
       userId: targetUserId,
-      delta: -reversed,
-      kind: 'refund',
+      granted,
+      balance: accountRows[0]?.balance ?? 0,
       idempotencyKey,
-      ref: event.paymentRef,
-      note,
+      paymentRef: event.paymentRef,
       now,
-    })
-    return true
-  }
-
-  // Nothing left to claw back (the pack was fully spent). This is still a credit
-  // refund — returning false here would hand the event to the lifetime path and
-  // wrongly revoke the buyer's subscription. Record a zero-value ledger row so
-  // the refund is auditable and idempotent, then stop.
-  await applyCreditDelta(db, {
-    userId: targetUserId,
-    delta: 0,
-    kind: 'refund',
-    idempotencyKey,
-    ref: event.paymentRef,
-    note: `refund of credit pack purchase, nothing left to reclaim (granted ${granted}, balance 0)`,
-    now,
-  })
+    },
+    (input) => applyCreditDelta(db, input),
+  )
   return true
 }
 
@@ -199,13 +264,29 @@ async function claimSubscriptionTransition(
   rowId: string,
   patch: Partial<typeof subscription.$inferInsert>,
   entitlingNow: boolean,
-): Promise<'activated' | 'deactivated' | null> {
+  upgrade?: { from: Plan; to: Plan },
+): Promise<'activated' | 'deactivated' | 'upgraded' | null> {
   const claimed = await db
     .update(subscription)
     .set(patch)
     .where(and(eq(subscription.id, rowId), entitlingNow ? NOT_ENTITLED_SQL : ENTITLED_SQL))
     .returning({ id: subscription.id })
   if (claimed.length > 0) return entitlingNow ? 'activated' : 'deactivated'
+
+  // Tier upgrade on an already-entitled row: no activation edge, so the claim
+  // above never fires — but a mid-month upgrade still owes the new tier's
+  // allowance top-up. CAS on the *old* plan value: a burst of identical upgrade
+  // events (vendors deliver several per change) claims it exactly once, and the
+  // loser falls through to the plain write with no side effect.
+  if (upgrade) {
+    const claimedUpgrade = await db
+      .update(subscription)
+      .set(patch)
+      .where(and(eq(subscription.id, rowId), eq(subscription.plan, upgrade.from)))
+      .returning({ id: subscription.id })
+    if (claimedUpgrade.length > 0) return 'upgraded'
+  }
+
   await db.update(subscription).set(patch).where(eq(subscription.id, rowId))
   return null
 }
@@ -369,14 +450,25 @@ export async function applyDomainEvent(
     // 别把 Stripe/Waffo 那种「事件无 customer」的厂商洗掉。
     const customerId = event.customerId ?? row.customerId
     const nowPro = isActivePro({ status: event.status, plan, lifetime: false })
+    // 档位跃迁（pro → enterprise）。已授权的行不会命中「未授权 → 已授权」那个
+    // 认领，所以升级本身没有激活边；但月中升级必须把当月额度补到新档位——
+    // 否则企业用户整个月只有 pro 的额度，直到下个月才生效。
+    const previousPlan = asPlan(row.plan)
+    const planned = asPlan(plan)
+    const tierUpgrade = nowPro && previousPlan && planned && previousPlan !== planned && isAtLeastTier(planned, previousPlan)
+      ? { from: previousPlan, to: planned }
+      : undefined
     const transition = await claimSubscriptionTransition(db, row.id, {
       subscriptionId: event.subscriptionId, status: event.status, plan, customerId,
       priceId: event.productId ?? row.priceId, currentPeriodEnd: event.currentPeriodEnd,
       cancelAtPeriodEnd: event.cancelAtPeriodEnd, updatedAt: new Date(now),
       paymentFailedAt: recovered ? null : row.paymentFailedAt,
       lastEventAt: occurredAt ?? row.lastEventAt,
-    }, nowPro)
+    }, nowPro, tierUpgrade)
     if (transition === 'activated') return { kind: 'activated', userId: row.userId, via: 'subscription' }
+    if (transition === 'upgraded' && tierUpgrade) {
+      return { kind: 'upgraded', userId: row.userId, from: tierUpgrade.from, to: tierUpgrade.to }
+    }
     if (transition === 'deactivated') return { kind: 'deactivated', userId: row.userId, reason: 'past_due' }
     return null
   }
@@ -396,7 +488,12 @@ export async function applyDomainEvent(
 /** 开始结账：确保 customer 存在 + upsert subscription 行 + 创建托管收银台。
  *
  *  `productId` 必须已经过 `availableProvidersForTier` 校验——本函数信任调用方，
- *  校验放在 server fn 边界而不是这里，避免同一份校验散落在多处。 */
+ *  校验放在 server fn 边界而不是这里，避免同一份校验散落在多处。
+ *
+ *  `amountUsd` 只在 `mode === 'payment'`（一次性买断）时被厂商读取：PayPal 的
+ *  Orders v2 要求 `purchase_units[0].amount`，没有金额就无法建单。订阅路径忽略它
+ *  （价格由厂商侧的商品定义决定）。漏传的后果是 PayPal 一次性结账在建单前就抛错，
+ *  所以调用方必须给一次性模式定价。 */
 export async function startCheckout(
   db: DB,
   provider: PaymentProvider,
@@ -407,6 +504,7 @@ export async function startCheckout(
   now: number,
   mode: 'subscription' | 'payment' = 'subscription',
   plan: string = 'pro',
+  amountUsd?: number,
 ): Promise<{ url: string }> {
   const rows = await db.select().from(subscription).where(eq(subscription.userId, user.id))
   const existing = rows[0]
@@ -448,6 +546,11 @@ export async function startCheckout(
     successUrl,
     cancelUrl,
     mode,
+    // PayPal's Orders v2 needs a price for a one-time order; the other vendors
+    // read it from the product they already have. Undefined here is fine for a
+    // subscription (the adapter ignores it) and a pointed error for a one-time
+    // PayPal checkout (`formatAmount` refuses to invent an amount).
+    amountUsd,
     // 回传给 webhook：这三家没有可预建的 customer，这是把付款归属回本地用户的唯一通道。
     metadata: { userId: user.id, plan, provider: provider.id },
   })
@@ -480,9 +583,15 @@ export async function startCreditCheckout(
   if (!resolved.ok) throw new Error(resolved.reason)
 
   // 只读：复用已有 customer，但绝不写 subscription 行。
-  const rows = await db.select({ customerId: subscription.customerId }).from(subscription)
+  //
+  // `provider` 必须一并选出来：`ensureCustomer` 把 id 交给厂商去建收银台，而
+  // Stripe 与 Dodo 的 id 都以 `cus_` 开头，前缀分辨不出来来源。行属于别的厂商时
+  // 交出去会把两个客户绑在一起（或让建会话 404）——与 `startCheckout` 同一个跨
+  // 厂商守卫，这里只是不能写回，所以单纯丢弃。
+  const rows = await db.select({ customerId: subscription.customerId, provider: subscription.provider }).from(subscription)
     .where(eq(subscription.userId, user.id))
-  const customerId = rows[0]?.customerId ?? null
+  const existing = rows[0]
+  const customerId = existing && existing.provider === provider.id ? existing.customerId : null
 
   return provider.createCheckoutSession({
     userId: user.id,
@@ -492,6 +601,9 @@ export async function startCreditCheckout(
     successUrl,
     cancelUrl,
     mode: 'payment',
+    // PayPal's Orders v2 requires an amount on every one-time order; the pack
+    // is the price authority (the other vendors read it from their dashboard).
+    amountUsd: pack.amountUsd,
     // 回传：这三家没有可预建的 customer，这是把付款归属回本地用户的唯一通道。
     //
     // `productId` **必须**在这里回传：Stripe 的 `checkout.session.completed` 事件体
@@ -669,8 +781,23 @@ export async function handleWebhook(
     // 若认领者被杀（isolate 驱逐/CPU 超限，无任何应答），标记变陈旧后由重投接管。
     // 此处若应答 200，认领者死亡 + 重投恰落在 60s 窗口内时，事件会被应答却永远没被应用。
     if (now - marker.processedAt.getTime() < STALE_CLAIM_MS) return 500
-    // 陈旧 pending = 上次执行死在认领与落库之间 → 接管重跑
-    await db.update(processedWebhookEvents).set({ processedAt: new Date(now) }).where(eq(processedWebhookEvents.eventId, eventId))
+    // 陈旧 pending = 上次执行死在认领与落库之间 → 接管重跑。
+    //
+    // 接管是**原子 CAS**：两路重投可能同时看到同一个陈旧标记。若各自先读后无条件
+    // UPDATE、再各自 apply，同一事件会被应用两次（副作用翻倍）。用读到的
+    // `processed_at` 旧值做条件，只有一条命中 1 行；没命中的那条直接 200 让出——
+    // 认领者会完成它，若连它也死了，标记会再次变陈旧并由下一次重投接管。
+    const takeover = await rawD1(db)
+      .prepare(
+        `UPDATE processed_webhook_events
+            SET processed_at = ?
+          WHERE event_id = ?
+            AND status = 'pending'
+            AND processed_at = ?`,
+      )
+      .bind(now, eventId, marker.processedAt.getTime())
+      .run()
+    if ((takeover.meta?.changes ?? 0) !== 1) return 200
   }
   let transition: BillingTransition | null | void
   try {

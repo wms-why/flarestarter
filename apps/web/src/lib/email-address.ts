@@ -30,9 +30,19 @@ export function emailApiKey(e: EmailEnv): string | undefined {
   return key?.trim() || undefined
 }
 
-/** 「这封信真的发得出去吗」 */
+/**
+ * 「这封信真的发得出去吗」
+ *
+ * 两个条件缺一不可：Flowmails key（否则只有 devTransport，邮件只进 console）**和**
+ * 一个可解析的 `EMAIL_FROM`（否则 Flowmails 调用必然 400，收件人永远收不到）。
+ *
+ * 为什么这不只是个小 bug：`hasEmailDelivery` 是「强制邮箱验证」的闸门
+ * （`isEmailVerificationEnabled`）。以前只看 key，于是「只配了 key、忘了 EMAIL_FROM」
+ * 的部署会开启强制验证，但每封信都在发送时失败——所有新注册用户被永久锁在验证页外。
+ * 宁可把邮件能力判为关闭（验证自动降级为非强制）也不能把用户锁死。
+ */
 export function hasEmailDelivery(e: EmailEnv): boolean {
-  return Boolean(emailApiKey(e))
+  return Boolean(emailApiKey(e)) && parseFromHeader(e.EMAIL_FROM) !== undefined
 }
 
 /**

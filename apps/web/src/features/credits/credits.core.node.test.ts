@@ -11,9 +11,9 @@ import {
   effectivePlanForCredits,
   monthlyGrantFor,
   periodKeyFor,
-  resolveCreditPack,
   upgradeDeltaFor,
 } from './credits.core'
+import { resolveCreditPack } from './credit-pack-resolution'
 import { packById, packForProduct, configuredPackProviders, creditPacks } from './credit-packs'
 import type { BillingEnv } from '../billing/providers/registry'
 

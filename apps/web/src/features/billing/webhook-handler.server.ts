@@ -62,8 +62,10 @@ export function createWebhookHandler(providerId: ProviderId) {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       // A 5xx from the vendor's own verification endpoint is an outage, not a
-      // forgery — 502 makes them retry instead of us dropping the event.
-      const vendorDown = /verify-webhook-signature call failed/.test(message)
+      // forgery — 502 makes them retry instead of us dropping the event. PayPal
+      // needs an OAuth token *before* it can verify anything, so a token-endpoint
+      // 5xx is the same class of failure: PayPal is down, not the delivery forged.
+      const vendorDown = /verify-webhook-signature call failed|OAuth token mint failed|OAuth response missing/.test(message)
       if (vendorDown) {
         reportError('billing.webhook', err, { providerId, reason: message })
         return new Response('upstream unavailable', { status: 502 })

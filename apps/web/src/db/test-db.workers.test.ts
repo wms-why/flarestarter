@@ -67,6 +67,35 @@ describe('applyMigrations', () => {
       .first<{ email: string }>()
     expect(row?.email).toBe('probe@test.example')
   })
+
+  test('the hot-path indexes the migration declares exist', async () => {
+    // Every one of these backs a query the app actually runs: expiry sweeps in
+    // `runCleanup`, the stale-webhook-claim sweep, the monthly-grant scan and
+    // the ledger's newest-first page. A re-squashed migration that drops one is
+    // invisible until a table grows, so pin them here.
+    const { results } = await env.DB
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%'")
+      .all<{ name: string }>()
+    expect(results.map((r) => r.name)).toEqual(
+      expect.arrayContaining([
+        'session_expires_at_idx',
+        'verification_expires_at_idx',
+        'rateLimit_last_request_idx',
+        'processed_webhook_events_processed_at_idx',
+        'credit_account_period_key_idx',
+        'credit_account_balance_idx',
+        'credit_ledger_created_at_idx',
+      ]),
+    )
+  })
+
+  test('credit_ledger.user_id is deliberately NOT a foreign key', async () => {
+    // The ledger is a financial audit trail: it must survive user deletion so a
+    // post-deletion refund/chargeback can still be reconciled, and a cascade
+    // would also make `deleteUser` fail once any row exists.
+    const fks = await env.DB.prepare('PRAGMA foreign_key_list("credit_ledger")').all()
+    expect(fks.results).toEqual([])
+  })
 })
 
 describe('resetTestDb', () => {

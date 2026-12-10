@@ -12,12 +12,13 @@
  * pure path stays importable where `cloudflare:workers` can't resolve.
  */
 import { z } from 'zod'
+import { PROVIDER_IDS } from './billing-providers'
 import { parseBoolSwitch } from './bool-switch'
 import { createLogger } from './logger'
 // Pure helpers in the same layer (`lib/`): importing them from
 // `@/features/email/provider` would make this module depend on a feature,
 // which is the wrong direction (lib is the base, features may import it).
-import { EMAIL_API_KEY_VAR, emailApiKey, parseFromHeader } from './email-address'
+import { EMAIL_API_KEY_VAR, emailApiKey, hasEmailDelivery, parseFromHeader } from './email-address'
 
 /** Wrangler declares unset vars as "" — treat empty/whitespace as absent. */
 const optional = z.preprocess(
@@ -28,13 +29,13 @@ const optional = z.preprocess(
 /**
  * Vendor ids this build can sell through.
  *
- * Mirrors `PROVIDER_IDS` in `features/billing/providers/catalog.ts`. It is
- * spelled out instead of imported because `lib → features` is the wrong
- * direction (this module must stay importable where `cloudflare:workers` — and
- * therefore half the billing stack — cannot resolve). The copy cannot drift
- * silently: `catalog.node.test.ts` asserts the two lists are identical.
+ * Re-exported from `src/lib/billing-providers.ts` — the single roster shared by
+ * the billing catalog, the credits pack table and this module. `lib` never
+ * imports `features`, so the constant had to move down rather than be copied
+ * here; `providers/catalog.node.test.ts` still pins the two entry points to the
+ * same list.
  */
-export const KNOWN_BILLING_PROVIDERS = ['stripe', 'waffo', 'creem', 'paypal', 'dodo'] as const
+export const KNOWN_BILLING_PROVIDERS = PROVIDER_IDS
 
 /**
  * The shape half of the schema, before the cross-field rules.
@@ -309,12 +310,16 @@ export function validateEnv(
   // Asked for email verification but no way to deliver the mail: the switch is
   // then inert and sign-ups go straight through (features/auth/email-verification.ts).
   // That is a security decision nobody made on purpose — say so at boot.
+  //
+  // "No way to deliver" means key **or** sender missing: `hasEmailDelivery` is
+  // the same predicate the enforcement switch uses, so this warning cannot drift
+  // from the behaviour it describes (a key without EMAIL_FROM is not sendable).
   const emailKey = emailApiKey(raw)
-  if (parseBoolSwitch(raw.AUTH_EMAIL_VERIFY) === true && !emailKey) {
+  if (parseBoolSwitch(raw.AUTH_EMAIL_VERIFY) === true && !hasEmailDelivery(raw)) {
     warnings.push(
-      `AUTH_EMAIL_VERIFY is on but ${EMAIL_API_KEY_VAR} is not set — email verification will stay OFF ` +
-        'and verification emails cannot be delivered. Set ' +
-        `${EMAIL_API_KEY_VAR} (+ EMAIL_FROM) or set AUTH_EMAIL_VERIFY=false if you meant to skip verification.`,
+      `AUTH_EMAIL_VERIFY is on but email delivery is not configured (need ${EMAIL_API_KEY_VAR} ` +
+        'and a valid EMAIL_FROM) — email verification will stay OFF and verification emails ' +
+        'cannot be delivered. Set both, or set AUTH_EMAIL_VERIFY=false if you meant to skip verification.',
     )
   }
 
@@ -402,7 +407,7 @@ export async function assertEnvOnce(
   // can't be delivered — an account-ownership gap. We degrade per the "missing
   // key → feature off" convention, but never silently on a real deployment.
   // `import.meta.env.PROD` is true for any built worker, false under `pnpm dev`.
-  if (import.meta.env.PROD && !emailApiKey(raw)) {
+  if (import.meta.env.PROD && !hasEmailDelivery(raw)) {
     bootLog.warn(
       `${EMAIL_API_KEY_VAR} is not set in a deployed build — email verification is OFF ` +
         'and password-reset emails cannot be delivered. ' +

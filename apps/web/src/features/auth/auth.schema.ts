@@ -41,7 +41,11 @@ export const session = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     impersonatedBy: text("impersonated_by"),
   },
-  (table) => [index("session_userId_idx").on(table.userId)],
+  (table) => [
+    index("session_userId_idx").on(table.userId),
+    // `runCleanup` sweeps by expiry (`WHERE expires_at < now`) on every cron tick.
+    index("session_expires_at_idx").on(table.expiresAt),
+  ],
 );
 
 export const account = sqliteTable(
@@ -89,7 +93,11 @@ export const verification = sqliteTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [index("verification_identifier_idx").on(table.identifier)],
+  (table) => [
+    index("verification_identifier_idx").on(table.identifier),
+    // Same reason as the session index: expiry sweeps are the only bulk read.
+    index("verification_expires_at_idx").on(table.expiresAt),
+  ],
 );
 
 // Backs better-auth's `rateLimit: { storage: 'database' }`. Field names (key,
@@ -102,7 +110,11 @@ export const rateLimit = sqliteTable(
     count: integer("count"),
     lastRequest: integer("last_request"),
   },
-  (table) => [index("rateLimit_key_idx").on(table.key)],
+  (table) => [
+    index("rateLimit_key_idx").on(table.key),
+    // `runCleanup` prunes rows whose `last_request` is stale.
+    index("rateLimit_last_request_idx").on(table.lastRequest),
+  ],
 );
 
 

@@ -63,7 +63,8 @@ export const getCredits = createServerFn({ method: 'GET' })
     const { getCreditAccount, listLedger } = await import('./credits.server')
     const { getEntitlementFor } = await import('@/features/billing/billing.server')
     const { creditPacks } = await import('./credit-packs')
-    const { resolveCreditPack, effectivePlanForCredits } = await import('./credits.core')
+    const { resolveCreditPack } = await import('./credit-pack-resolution')
+    const { effectivePlanForCredits } = await import('./credits.core')
     const {
       parseEnabledProviders,
       listAvailableProviders,
@@ -194,7 +195,7 @@ export const startCreditPurchase = createServerFn({ method: 'POST' })
     const { env } = await import('@/lib/env')
     const { createDb } = await import('@/db/client')
     const { packById } = await import('./credit-packs')
-    const { resolveCreditPack } = await import('./credits.core')
+    const { resolveCreditPack } = await import('./credit-pack-resolution')
     const { getBillingProvider } = await import('@/features/billing/providers/registry')
     const { isProviderId } = await import('@/features/billing/providers/catalog')
     // Slice B's credit-checkout entry point (added alongside the credit webhooks).

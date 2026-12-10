@@ -36,8 +36,16 @@ export type DomainEvent =
 export function resolveEntitlement(row: { status: string; plan: string; currentPeriodEnd: number | null; lifetime?: boolean; paymentFailedAt?: number | null; provider?: string } | null): Entitlement {
   const provider = (typeof row?.provider === 'string' ? row.provider : null) as ProviderId | null
   if (!row) return { plan: 'free', status: 'none', isActive: false, currentPeriodEnd: null, lifetime: false, paymentFailed: false, provider }
-  // 终身买断无续费扣款概念，永不显示"扣款失败"。
-  if (row.lifetime) return { plan: 'pro', status: 'active', isActive: true, currentPeriodEnd: null, lifetime: true, paymentFailed: false, provider }
+  // 终身买断没有续费扣款概念，永不显示"扣款失败"。
+  //
+  // 档位保留购买时的值：买断可以是 `pro` 也可以是 `enterprise`。以前这里写死
+  // `'pro'`，企业档买断者在任何一次读 entitlement 后都会掉到 pro（额度、功能
+  // 门禁、账户页徽标跟着一起降），而买断是不可逆的——这是静默的降级。
+  if (row.lifetime) {
+    const known = asPlan(row.plan)
+    const lifetimePlan: Plan = known && isAtLeastTier(known, 'pro') ? known : 'pro'
+    return { plan: lifetimePlan, status: 'active', isActive: true, currentPeriodEnd: null, lifetime: true, paymentFailed: false, provider }
+  }
   // `canceling` 仍然算有效:期末生效型厂商(Creem 的 scheduled_cancel、Stripe 的
   // cancel_at_period_end)表示「已付费周期结束前仍然可用」。把它排除在有效状态外,
   // 会让一个刚点了取消的用户在周期结束前立刻失去已付费的权益。
@@ -80,6 +88,8 @@ export function hasProAccess(role: string | null | undefined, ent: Entitlement):
 
 export type BillingTransition =
   | { kind: 'activated'; userId: string; via: 'subscription' | 'lifetime' }
+  /** 已付费用户换到更高档位（pro → enterprise）。不是激活边，但额度要补差。 */
+  | { kind: 'upgraded'; userId: string; from: Plan; to: Plan }
   | { kind: 'deactivated'; userId: string; reason: 'canceled' | 'refunded' | 'past_due' }
   | { kind: 'payment_failed'; userId: string }
 

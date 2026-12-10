@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3909c767-666d-4673-a915-6717120e26df",
+  "id": "688f1893-6cab-4eb2-b54a-dd569be606d7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -167,6 +167,13 @@
             "key"
           ],
           "isUnique": false
+        },
+        "rateLimit_last_request_idx": {
+          "name": "rateLimit_last_request_idx",
+          "columns": [
+            "last_request"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -254,6 +261,13 @@
           "name": "session_userId_idx",
           "columns": [
             "user_id"
+          ],
+          "isUnique": false
+        },
+        "session_expires_at_idx": {
+          "name": "session_expires_at_idx",
+          "columns": [
+            "expires_at"
           ],
           "isUnique": false
         }
@@ -431,6 +445,13 @@
             "identifier"
           ],
           "isUnique": false
+        },
+        "verification_expires_at_idx": {
+          "name": "verification_expires_at_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -464,7 +485,15 @@
           "default": "'done'"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "processed_webhook_events_processed_at_idx": {
+          "name": "processed_webhook_events_processed_at_idx",
+          "columns": [
+            "processed_at"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -690,7 +719,22 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "credit_account_period_key_idx": {
+          "name": "credit_account_period_key_idx",
+          "columns": [
+            "period_key"
+          ],
+          "isUnique": false
+        },
+        "credit_account_balance_idx": {
+          "name": "credit_account_balance_idx",
+          "columns": [
+            "balance"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {
         "credit_account_user_id_user_id_fk": {
           "name": "credit_account_user_id_user_id_fk",
@@ -799,23 +843,16 @@
             "ref"
           ],
           "isUnique": false
+        },
+        "credit_ledger_created_at_idx": {
+          "name": "credit_ledger_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
         }
       },
-      "foreignKeys": {
-        "credit_ledger_user_id_user_id_fk": {
-          "name": "credit_ledger_user_id_user_id_fk",
-          "tableFrom": "credit_ledger",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
