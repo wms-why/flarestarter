@@ -15,10 +15,19 @@
 //! - **Quiet.** Payloads are caller data. Log the job id, the kind and the error
 //!   code — never the payload.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use async_trait::async_trait;
-use tokio::{sync::watch, task::JoinSet, time::sleep};
+use chrono::{DateTime, Utc};
+use tokio::{
+    sync::watch,
+    task::JoinSet,
+    time::{sleep, Instant},
+};
 
 use crate::{
     config::WorkerSettings,
@@ -183,6 +192,19 @@ pub struct Worker {
     store: Arc<Store>,
     registry: Arc<Registry>,
     settings: WorkerSettings,
+    /// A handler that never returns would hold its lease until it expires and
+    /// stall the drain on shutdown until the process is `SIGKILL`ed, so every
+    /// handler runs under this cap. Derived from the lease: the cap must be
+    /// shorter, or the row is reclaimed while the handler still runs.
+    handler_timeout: Duration,
+    /// How often `recover_expired_leases` runs. Sweeping on every 500ms idle
+    /// poll is ~15.5M remote SQL round-trips a month per idle instance, spent
+    /// almost entirely finding nothing.
+    lease_recovery_interval: Duration,
+    /// When the next sweep is due. `None` means "now": the first tick after
+    /// startup always sweeps, because a crash in the previous process left rows
+    /// behind that only this sweep will return to the queue.
+    next_lease_sweep: Mutex<Option<Instant>>,
 }
 
 impl std::fmt::Debug for Worker {
@@ -190,16 +212,92 @@ impl std::fmt::Debug for Worker {
         f.debug_struct("Worker")
             .field("settings", &self.settings)
             .field("registry", &self.registry)
+            .field("handler_timeout", &self.handler_timeout)
+            .field("lease_recovery_interval", &self.lease_recovery_interval)
             .finish_non_exhaustive()
     }
 }
 
+/// The default handler cap for a lease. Five seconds of headroom keeps the
+/// handler inside the lease with room for the write that follows it; the floor
+/// of 1s keeps a pathological `lease_seconds < 5` from producing a zero timeout
+/// (which would fail every job instantly).
+fn default_handler_timeout(lease: Duration) -> Duration {
+    Duration::from_secs(lease.as_secs().saturating_sub(5).max(1))
+}
+
+/// The default lease-sweep cadence for a lease: a sixth of it, so a row that
+/// expired is picked up in a bounded number of sweeps, clamped to [5s, 30s] so a
+/// short lease does not poll constantly and a long one does not leave a crashed
+/// consumer's row invisible for minutes.
+fn default_lease_recovery_interval(lease: Duration) -> Duration {
+    Duration::from_secs((lease.as_secs() / 6).clamp(5, 30))
+}
+
+/// What a spawned task needs to write an outcome if it never gets to write one
+/// itself (a panic unwinds past `process`). Just identifiers and timestamps:
+/// never the payload.
+#[derive(Debug, Clone)]
+struct Tracked {
+    job_id: String,
+    kind: String,
+    attempt: i64,
+    max_attempts: i64,
+    started_at: DateTime<Utc>,
+}
+
 impl Worker {
     pub fn new(store: Arc<Store>, registry: Arc<Registry>, settings: WorkerSettings) -> Self {
+        let handler_timeout = default_handler_timeout(settings.lease);
+        let lease_recovery_interval = default_lease_recovery_interval(settings.lease);
         Self {
             store,
             registry,
             settings,
+            handler_timeout,
+            lease_recovery_interval,
+            next_lease_sweep: Mutex::new(None),
+        }
+    }
+
+    /// Override the per-handler cap. Tests use a short one; a deployment with a
+    /// handler that legitimately runs longer than `lease - 5s` should raise
+    /// `worker.lease_seconds` instead, because the lease is what protects the
+    /// row from a second consumer.
+    pub fn with_handler_timeout(mut self, timeout: Duration) -> Self {
+        self.handler_timeout = timeout.max(Duration::from_millis(1));
+        self
+    }
+
+    /// Override the lease-sweep cadence, mainly so a test does not have to wait
+    /// 10s to see two sweeps.
+    pub fn with_lease_recovery_interval(mut self, interval: Duration) -> Self {
+        self.lease_recovery_interval = interval.max(Duration::from_millis(1));
+        self
+    }
+
+    pub fn handler_timeout(&self) -> Duration {
+        self.handler_timeout
+    }
+
+    pub fn lease_recovery_interval(&self) -> Duration {
+        self.lease_recovery_interval
+    }
+
+    /// True when a sweep is due, and schedules the next one. Called once per
+    /// tick, so the sweep cadence is independent of the poll cadence.
+    fn lease_sweep_due(&self) -> bool {
+        let now = Instant::now();
+        let mut next = self
+            .next_lease_sweep
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match *next {
+            Some(at) if now < at => false,
+            _ => {
+                *next = Some(now + self.lease_recovery_interval);
+                true
+            }
         }
     }
 
@@ -241,13 +339,18 @@ impl Worker {
     /// jobs were claimed, so the caller can tell "more work is waiting" (a full
     /// batch) from "the queue is empty".
     pub async fn tick(self: &Arc<Self>) -> Result<usize, StoreError> {
-        let recovered = self.store.recover_expired_leases().await?;
-        if recovered.requeued > 0 || recovered.failed > 0 {
-            tracing::warn!(
-                requeued = recovered.requeued,
-                failed = recovered.failed,
-                "recovered jobs whose consumer lease expired"
-            );
+        // A sweep is a write over the whole `sending` set. Doing it on every
+        // 500ms idle poll is ~15.5M remote RPCs a month per idle instance; doing
+        // it on a lease-derived cadence finds the same rows.
+        if self.lease_sweep_due() {
+            let recovered = self.store.recover_expired_leases().await?;
+            if recovered.requeued > 0 || recovered.failed > 0 {
+                tracing::warn!(
+                    requeued = recovered.requeued,
+                    failed = recovered.failed,
+                    "recovered jobs whose consumer lease expired"
+                );
+            }
         }
 
         let jobs = self
@@ -259,19 +362,91 @@ impl Worker {
         }
 
         let claimed = jobs.len();
-        for chunk in jobs.chunks(self.settings.concurrency.max(1)) {
-            let mut tasks = JoinSet::new();
-            for job in chunk.iter().cloned() {
+        self.run_batch(jobs).await;
+        Ok(claimed)
+    }
+
+    /// Run `jobs` with at most `concurrency` in flight, refilling a slot the
+    /// moment any task finishes.
+    ///
+    /// This is a rolling window, not `for chunk in jobs.chunks(n)` with a
+    /// barrier per chunk: with a barrier, one slow job holds `n - 1` finished
+    /// slots idle until it returns, and a batch of one slow and nine fast jobs
+    /// takes as long as ten slow ones. The claim already bounds the batch, so a
+    /// sliding window costs nothing and removes the head-of-line wait entirely.
+    async fn run_batch(self: &Arc<Self>, jobs: Vec<Job>) {
+        let concurrency = self.settings.concurrency.max(1);
+        let mut tasks: JoinSet<()> = JoinSet::new();
+        // `JoinSet` hands back a `task::Id`, and `JoinError` only carries that id
+        // — so the row a panic belonged to is looked up here. Identifiers only:
+        // a payload must not be cloned into a map that outlives the handler.
+        let mut tracked: HashMap<tokio::task::Id, Tracked> = HashMap::new();
+        let mut queued = jobs.into_iter();
+
+        let spawn_next =
+            |tasks: &mut JoinSet<()>, tracked: &mut HashMap<tokio::task::Id, Tracked>, job: Job| {
+                let tracked_job = Tracked {
+                    job_id: job.id.clone(),
+                    kind: job.kind.clone(),
+                    attempt: job.attempts,
+                    max_attempts: job.max_attempts,
+                    started_at: now_ts(),
+                };
                 let worker = Arc::clone(self);
-                tasks.spawn(async move { worker.process(job).await });
-            }
-            while let Some(result) = tasks.join_next().await {
-                if let Err(err) = result {
-                    tracing::error!(error = %err, "handler task panicked");
-                }
+                let handle = tasks.spawn(async move { worker.process(job).await });
+                tracked.insert(handle.id(), tracked_job);
+            };
+
+        for _ in 0..concurrency {
+            match queued.next() {
+                Some(job) => spawn_next(&mut tasks, &mut tracked, job),
+                None => break,
             }
         }
-        Ok(claimed)
+
+        while let Some(finished) = tasks.join_next_with_id().await {
+            match finished {
+                Ok((id, ())) => {
+                    tracked.remove(&id);
+                }
+                Err(err) => {
+                    let job = tracked.remove(&err.id());
+                    match job {
+                        // A panic unwound through `process`, so no terminal write
+                        // happened: without this the row sits in `sending` for
+                        // the whole lease and then runs again with no record of
+                        // why. Recording the failure here keeps the attempt log
+                        // honest and lets the backoff do its job.
+                        Some(job) if err.is_panic() => self.fail_panicked(&job).await,
+                        Some(job) => {
+                            tracing::warn!(
+                                job_id = %job.job_id,
+                                "handler task was cancelled before it reported"
+                            );
+                        }
+                        None => tracing::error!(error = %err, "handler task failed"),
+                    }
+                }
+            }
+            if let Some(job) = queued.next() {
+                spawn_next(&mut tasks, &mut tracked, job);
+            }
+        }
+    }
+
+    /// Record a panicked attempt through the same guarded write a returned
+    /// `HandlerError` uses, so the row is retried (or failed, when the budget is
+    /// gone) instead of being stranded in `sending`.
+    async fn fail_panicked(&self, job: &Tracked) {
+        let code = "handler_panic";
+        let message = truncate("handler panicked; the backtrace is in the core log");
+        tracing::error!(
+            job_id = %job.job_id,
+            kind = %job.kind,
+            attempt = job.attempt,
+            "job handler panicked"
+        );
+        self.fail_attempt(job, code, &message, false).await;
     }
 
     /// Run one claimed job and write its outcome. Never returns an error: a
@@ -280,7 +455,22 @@ impl Worker {
     async fn process(&self, job: Job) {
         let started_at = now_ts();
         let outcome = match self.registry.get(&job.kind) {
-            Some(handler) => handler.handle(&job).await,
+            // The cap is not decoration: a handler stuck on a socket that never
+            // answers used to hold its lease and stall shutdown until `SIGKILL`.
+            // Timing out turns that into an ordinary temporary failure, which
+            // the retry budget already knows how to handle.
+            Some(handler) => {
+                match tokio::time::timeout(self.handler_timeout, handler.handle(&job)).await {
+                    Ok(outcome) => outcome,
+                    Err(_) => Err(HandlerError::temporary(
+                        "handler_timeout",
+                        format!(
+                            "handler did not finish within {}s",
+                            self.handler_timeout.as_secs()
+                        ),
+                    )),
+                }
+            }
             None => Err(HandlerError::permanent(
                 "unknown_kind",
                 format!("no handler registered for kind {:?}", job.kind),
@@ -303,56 +493,91 @@ impl Worker {
                     .await;
             }
             Err(err) => {
-                let code = err.code();
-                let message = truncate(err.message());
                 let permanent = matches!(err, HandlerError::Permanent { .. });
-                let exhausted = job.attempts >= job.max_attempts;
-                let write = if permanent || exhausted {
-                    self.store
-                        .mark_failed(&job.id, job.attempts, code, &message)
-                        .await
-                } else {
-                    let delay = backoff_delay(
-                        job.attempts,
-                        self.settings.backoff_base,
-                        self.settings.backoff_max,
-                    );
-                    self.store
-                        .mark_retry(
-                            &job.id,
-                            job.attempts,
-                            now_ts() + chrono::Duration::from_std(delay).unwrap_or_default(),
-                            code,
-                            &message,
-                        )
-                        .await
+                let tracked = Tracked {
+                    job_id: job.id.clone(),
+                    kind: job.kind.clone(),
+                    attempt: job.attempts,
+                    max_attempts: job.max_attempts,
+                    started_at,
                 };
-                match write {
-                    Ok(true) => {}
-                    Ok(false) => tracing::warn!(
-                        job_id = %job.id,
-                        "handler failed but the lease was no longer held"
-                    ),
-                    Err(err) => {
-                        tracing::error!(error = %err, job_id = %job.id, "cannot record failure")
-                    }
-                }
-                tracing::warn!(
-                    job_id = %job.id,
-                    kind = %job.kind,
-                    attempt = job.attempts,
-                    code,
-                    permanent,
-                    "job attempt failed"
-                );
-                let outcome = if permanent {
-                    AttemptOutcome::PermanentFailure
-                } else {
-                    AttemptOutcome::TemporaryFailure
-                };
-                self.record_attempt(&job, started_at, outcome, Some(&message))
+                self.fail_attempt(&tracked, err.code(), &truncate(err.message()), permanent)
                     .await;
             }
+        }
+    }
+
+    /// The one place a failed attempt is written, shared by a returned
+    /// `HandlerError`, a timed-out handler and a panicked one: the same guarded
+    /// `mark_failed` / `mark_retry` (status **and** attempt number), the same
+    /// attempt row. Three copies of this would eventually disagree about which
+    /// failure is permanent.
+    async fn fail_attempt(
+        &self,
+        job: &Tracked,
+        code: &'static str,
+        message: &str,
+        permanent: bool,
+    ) {
+        let exhausted = job.attempt >= job.max_attempts;
+        let write = if permanent || exhausted {
+            self.store
+                .mark_failed(&job.job_id, job.attempt, code, message)
+                .await
+        } else {
+            let delay = backoff_delay(
+                job.attempt,
+                self.settings.backoff_base,
+                self.settings.backoff_max,
+            );
+            self.store
+                .mark_retry(
+                    &job.job_id,
+                    job.attempt,
+                    now_ts() + chrono::Duration::from_std(delay).unwrap_or_default(),
+                    code,
+                    message,
+                )
+                .await
+        };
+        match write {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!(
+                job_id = %job.job_id,
+                "handler failed but the lease was no longer held"
+            ),
+            Err(err) => {
+                tracing::error!(error = %err, job_id = %job.job_id, "cannot record failure")
+            }
+        }
+        tracing::warn!(
+            job_id = %job.job_id,
+            kind = %job.kind,
+            attempt = job.attempt,
+            code,
+            permanent,
+            "job attempt failed"
+        );
+        let outcome = if permanent {
+            AttemptOutcome::PermanentFailure
+        } else {
+            AttemptOutcome::TemporaryFailure
+        };
+        if let Err(err) = self
+            .store
+            .record_attempt(
+                &job.job_id,
+                job.attempt,
+                job.started_at,
+                now_ts(),
+                outcome,
+                Some(message),
+            )
+            .await
+        {
+            // The attempt log is diagnostics; losing one row must not stop the
+            // queue. The job status was already written.
+            tracing::error!(error = %err, job_id = %job.job_id, "cannot record attempt");
         }
     }
 
@@ -419,7 +644,65 @@ mod tests {
             poll_interval: Duration::from_millis(10),
             lease: Duration::from_secs(60),
             backoff_base: Duration::from_millis(1),
+            // Small on purpose: the 1s floor in `backoff_delay` is overridden by
+            // an explicit ceiling, so a retry here is claimable in milliseconds
+            // instead of making every backoff test sleep a full second.
             backoff_max: Duration::from_millis(10),
+        }
+    }
+
+    /// Poll `tick` until the job is no longer pending, or give up. A retry is
+    /// scheduled with a real `next_attempt_at`, so the test waits on the queue
+    /// the way the consumer does instead of guessing a sleep.
+    async fn tick_until_not_pending(store: &Store, worker: &Arc<Worker>, id: &str) {
+        for _ in 0..100 {
+            worker.tick().await.unwrap();
+            let job = store.get(id).await.unwrap().unwrap();
+            if job.status != crate::store::JobStatus::Pending {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("job {id} stayed pending for 2s");
+    }
+
+    /// A handler that blocks forever: the only way a job leaves `sending` is the
+    /// per-handler timeout.
+    #[derive(Debug)]
+    struct HangingHandler;
+
+    #[async_trait]
+    impl JobHandler for HangingHandler {
+        async fn handle(&self, _job: &Job) -> Result<(), HandlerError> {
+            std::future::pending::<()>().await;
+            Ok(())
+        }
+    }
+
+    /// A handler that parks until the test releases it, so the test can look at
+    /// the queue while one slot is still busy.
+    #[derive(Debug)]
+    struct GatedHandler {
+        started: Arc<tokio::sync::Notify>,
+        release: Arc<tokio::sync::Notify>,
+    }
+
+    #[async_trait]
+    impl JobHandler for GatedHandler {
+        async fn handle(&self, _job: &Job) -> Result<(), HandlerError> {
+            self.started.notify_one();
+            self.release.notified().await;
+            Ok(())
+        }
+    }
+
+    #[derive(Debug)]
+    struct PanickingHandler;
+
+    #[async_trait]
+    impl JobHandler for PanickingHandler {
+        async fn handle(&self, _job: &Job) -> Result<(), HandlerError> {
+            panic!("handler exploded on purpose");
         }
     }
 
@@ -459,14 +742,199 @@ mod tests {
             "temporary_failure"
         );
 
-        // Third attempt is allowed through.
-        for _ in 0..2 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-            worker.tick().await.unwrap();
-        }
+        // Third attempt is allowed through. The retry waits for the recorded
+        // `next_attempt_at` (jittered backoff, clamped by backoff_max), so poll
+        // rather than sleep a fixed amount.
+        tick_until_not_pending(&store, &worker, &id).await;
         let job = store.get(&id).await.unwrap().unwrap();
         assert_eq!(job.status, crate::store::JobStatus::Succeeded);
         assert!(job.last_error.is_none());
+        assert_eq!(store.attempts_for(&id).await.unwrap().len(), 3);
+    }
+
+    /// The failure that used to be indistinguishable from a healthy long job:
+    /// a handler that never returns. Without the timeout the row stays `sending`
+    /// for the full lease and shutdown waits for it.
+    #[tokio::test]
+    async fn a_hung_handler_times_out_into_a_temporary_failure() {
+        let (_dir, store, id) = store_with_job("hang", None).await;
+        let worker = Arc::new(
+            Worker::new(
+                Arc::clone(&store),
+                Arc::new(Registry::new().with("hang", HangingHandler)),
+                settings(),
+            )
+            .with_handler_timeout(Duration::from_millis(20)),
+        );
+        // The tick must return on its own; a hang here fails the test by timeout.
+        assert_eq!(worker.tick().await.unwrap(), 1);
+
+        let job = store.get(&id).await.unwrap().unwrap();
+        assert_eq!(job.status, crate::store::JobStatus::Pending);
+        assert_eq!(job.error_code.as_deref(), Some("handler_timeout"));
+        assert_eq!(job.attempts, 1);
+        let attempts = store.attempts_for(&id).await.unwrap();
+        assert_eq!(attempts.len(), 1);
+        assert_eq!(attempts[0].outcome, "temporary_failure");
+        assert!(
+            attempts[0]
+                .detail
+                .as_deref()
+                .unwrap_or_default()
+                .contains("did not finish"),
+            "{:?}",
+            attempts[0].detail
+        );
+    }
+
+    /// A panic unwinds through the handler, so no terminal write happens inside
+    /// it. The worker has to catch the `JoinError` and write the failure itself,
+    /// or the row sits in `sending` until the lease expires with no attempt row.
+    #[tokio::test]
+    async fn a_panicking_handler_is_recorded_and_retried() {
+        let (_dir, store, id) = store_with_job("boom", None).await;
+        let worker = Arc::new(Worker::new(
+            Arc::clone(&store),
+            Arc::new(Registry::new().with("boom", PanickingHandler)),
+            settings(),
+        ));
+        assert_eq!(worker.tick().await.unwrap(), 1);
+
+        let job = store.get(&id).await.unwrap().unwrap();
+        assert_eq!(job.status, crate::store::JobStatus::Pending);
+        assert_eq!(job.error_code.as_deref(), Some("handler_panic"));
+        assert_eq!(job.attempts, 1);
+        let attempts = store.attempts_for(&id).await.unwrap();
+        assert_eq!(attempts.len(), 1);
+        assert_eq!(attempts[0].outcome, "temporary_failure");
+    }
+
+    /// A panicking handler on its last allowed attempt must be failed, not
+    /// requeued forever: the attempt number is the guard, and it is the one the
+    /// panicked task was claimed with.
+    #[tokio::test]
+    async fn a_panic_on_the_final_attempt_fails_the_job() {
+        let (_dir, store, id) = store_with_job("boom", None).await;
+        // Burn the budget: three attempts, three panics.
+        let worker = Arc::new(Worker::new(
+            Arc::clone(&store),
+            Arc::new(Registry::new().with("boom", PanickingHandler)),
+            settings(),
+        ));
+        for _ in 0..3 {
+            tick_until_not_pending(&store, &worker, &id).await;
+            if store.get(&id).await.unwrap().unwrap().status == crate::store::JobStatus::Failed {
+                break;
+            }
+        }
+        let job = store.get(&id).await.unwrap().unwrap();
+        assert_eq!(job.status, crate::store::JobStatus::Failed);
+        assert_eq!(job.error_code.as_deref(), Some("handler_panic"));
+        assert_eq!(job.attempts, 3);
+    }
+
+    /// One slow job must not hold the other slots: with three jobs and
+    /// concurrency 2, both fast jobs finish while the slow one is still running.
+    /// A `chunks(concurrency)` barrier would make the third job wait for the
+    /// slow one, which is exactly the head-of-line blocking this replaced.
+    #[tokio::test]
+    async fn a_slow_job_does_not_hold_the_other_slots() {
+        let (_dir, store, slow_id) = store_with_job("slow", None).await;
+        for _ in 0..2 {
+            store
+                .enqueue(&NewJob {
+                    id: Uuid::now_v7().to_string(),
+                    kind: "fast".to_string(),
+                    reference: None,
+                    payload: None,
+                    max_attempts: 3,
+                    next_attempt_at: now_ts(),
+                })
+                .await
+                .unwrap();
+        }
+
+        let started = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let registry = Registry::new()
+            .with(
+                "slow",
+                GatedHandler {
+                    started: Arc::clone(&started),
+                    release: Arc::clone(&release),
+                },
+            )
+            .with("fast", NoopHandler);
+        let worker = Arc::new(Worker::new(
+            Arc::clone(&store),
+            Arc::new(registry),
+            WorkerSettings {
+                batch_size: 3,
+                concurrency: 2,
+                ..settings()
+            },
+        ));
+
+        let running = tokio::spawn({
+            let worker = Arc::clone(&worker);
+            async move { worker.tick().await }
+        });
+
+        // The slow job holds one of the two slots from here on.
+        started.notified().await;
+        for _ in 0..200 {
+            if store.stats().await.unwrap().succeeded == 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let midway = store.stats().await.unwrap();
+        assert_eq!(
+            midway.succeeded, 2,
+            "the fast jobs waited for the slow slot: {midway:?}"
+        );
+        assert_eq!(midway.sending, 1, "the slow job should still be running");
+
+        release.notify_one();
+        assert_eq!(running.await.unwrap().unwrap(), 3);
+        let slow = store.get(&slow_id).await.unwrap().unwrap();
+        assert_eq!(slow.status, crate::store::JobStatus::Succeeded);
+    }
+
+    /// Lease recovery is on a cadence, not on every idle poll: sweeping 2×/s is
+    /// ~15.5M remote SQL round-trips a month per idle instance, and the rows it
+    /// finds are the same rows a 30s cadence finds.
+    #[tokio::test]
+    async fn lease_recovery_is_throttled_and_runs_once_at_startup() {
+        let settings = settings();
+        assert_eq!(
+            default_lease_recovery_interval(Duration::from_secs(60)),
+            Duration::from_secs(10)
+        );
+        // Clamped at both ends: 5s floor for a tiny lease, 30s ceiling for a 10
+        // minute one.
+        assert_eq!(
+            default_lease_recovery_interval(Duration::from_secs(1)),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            default_lease_recovery_interval(Duration::from_secs(600)),
+            Duration::from_secs(30)
+        );
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let url = format!("file:{}", dir.path().join("sweep.db").display());
+        let store = Arc::new(Store::open(&url, "").await.unwrap());
+        let worker = Worker::new(store, Arc::new(Registry::with_builtins()), settings.clone())
+            .with_lease_recovery_interval(Duration::from_millis(40));
+
+        // First tick after startup always sweeps...
+        assert!(worker.lease_sweep_due());
+        // ...then nothing until the interval elapses.
+        assert!(!worker.lease_sweep_due());
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(worker.lease_sweep_due());
+        assert!(!worker.lease_sweep_due());
     }
 
     #[tokio::test]

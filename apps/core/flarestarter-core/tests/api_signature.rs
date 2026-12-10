@@ -77,7 +77,13 @@ async fn state() -> (tempfile::TempDir, Arc<AppState>) {
     );
     store.migrate().await.unwrap();
     let registry = Arc::new(Registry::with_builtins());
-    (dir, Arc::new(AppState::new(store, config, registry)))
+    (
+        dir,
+        Arc::new(
+            AppState::new(store, config, registry)
+                .expect("a test config has no [r2], so the client cannot fail"),
+        ),
+    )
 }
 
 fn now() -> i64 {
@@ -392,6 +398,80 @@ async fn an_oversized_body_is_refused_before_buffering_it() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+/// The credential is checked **before** the body is buffered. A request with a
+/// bad header and an 11 MiB body must be a 401, not a 413: if the middleware
+/// buffered first, an unauthenticated caller could make this process allocate
+/// `http.max_body_bytes` per request just by sending headers it never intended
+/// to sign.
+#[tokio::test]
+async fn bad_headers_are_rejected_before_the_body_is_buffered() {
+    let (_dir, state) = state().await;
+    let big = vec![b'x'; 11 * 1024 * 1024];
+
+    let mut attempts: Vec<(&str, Request<Body>)> = Vec::new();
+    // Missing every credential header.
+    attempts.push((
+        "no headers",
+        Request::builder()
+            .method("POST")
+            .uri("/api/v1/jobs")
+            .body(Body::from(big.clone()))
+            .unwrap(),
+    ));
+    // A stale timestamp (> 300s of drift), otherwise well-formed.
+    attempts.push((
+        "stale timestamp",
+        signed_request(
+            "POST",
+            "/api/v1/jobs",
+            "",
+            &big,
+            now() - 3_600,
+            &request_id(14),
+            SECRET,
+        ),
+    ));
+    // A malformed request id (the replay-cache key).
+    let mut malformed_id = signed_request(
+        "POST",
+        "/api/v1/jobs",
+        "",
+        &big,
+        now(),
+        &request_id(15),
+        SECRET,
+    );
+    malformed_id
+        .headers_mut()
+        .insert("x-request-id", "not-hex".parse().unwrap());
+    attempts.push(("malformed request id", malformed_id));
+    // A malformed signature header.
+    let mut malformed_signature = signed_request(
+        "POST",
+        "/api/v1/jobs",
+        "",
+        &big,
+        now(),
+        &request_id(16),
+        SECRET,
+    );
+    malformed_signature
+        .headers_mut()
+        .insert("x-signature", "v2=deadbeef".parse().unwrap());
+    attempts.push(("malformed signature", malformed_signature));
+
+    for (label, request) in attempts {
+        let response = router(Arc::clone(&state)).oneshot(request).await.unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "{label}: the body was read before the headers were checked"
+        );
+        let body = body_text(response).await;
+        assert!(body.contains("\"unauthorized\""), "{label}: {body}");
+    }
 }
 
 async fn body_text(response: axum::response::Response) -> String {

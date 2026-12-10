@@ -146,6 +146,14 @@ pub async fn get_object(
             .parse()
             .unwrap_or_else(|_| header::HeaderValue::from_static("inline")),
     );
+    // The content type comes from the uploader (`put_object` does not trust it,
+    // but it does store it), so a caller must not let the browser sniff it into
+    // something executable. `nosniff` is the only thing standing between an
+    // uploaded `.html` and a script running on this origin.
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        header::HeaderValue::from_static("nosniff"),
+    );
     Ok((headers, bytes).into_response())
 }
 

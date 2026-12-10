@@ -63,7 +63,6 @@ const MIN_SECRET_CHARS: usize = 32;
 /// request limit so the same file succeeds or fails on both sides.
 const DEFAULT_MAX_BODY_BYTES: usize = 10 * 1024 * 1024;
 
-#[derive(Debug)]
 pub struct Config {
     pub bind: SocketAddr,
     /// Every secret that may sign a request, as raw UTF-8 bytes. More than one
@@ -80,6 +79,45 @@ pub struct Config {
     /// instance (useful while debugging an API question without draining jobs).
     pub worker_enabled: bool,
     pub log_json: bool,
+}
+
+/// Hand-written, because `derive(Debug)` on this struct is a secret leak with a
+/// long fuse: every `?config` in an error path, every `dbg!`, every future
+/// `tracing::debug!(?config)` would print the HMAC secrets and the Turso token.
+/// `SignatureVerifier` and `R2Config` are redacted by hand for the same reason.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("bind", &self.bind)
+            .field(
+                "hmac_secrets",
+                &format_args!("<{} redacted>", self.hmac_secrets.len()),
+            )
+            .field("max_clock_skew_seconds", &self.max_clock_skew_seconds)
+            .field("max_body_bytes", &self.max_body_bytes)
+            // The URL is not a secret (a local path, or `libsql://host`); the
+            // token beside it is.
+            .field("database_url", &self.database_url)
+            .field(
+                "database_auth_token",
+                &redacted_token(&self.database_auth_token),
+            )
+            .field("r2", &self.r2)
+            .field("worker", &self.worker)
+            .field("worker_enabled", &self.worker_enabled)
+            .field("log_json", &self.log_json)
+            .finish()
+    }
+}
+
+/// `<redacted>` for a set secret, `<empty>` for an unset one — the distinction
+/// is useful in a log (a local file needs no token) and neither form leaks.
+fn redacted_token(token: &str) -> &'static str {
+    if token.is_empty() {
+        "<empty>"
+    } else {
+        "<redacted>"
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -113,7 +151,7 @@ impl Default for WorkerSettings {
 // Raw (deserialised) shape
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
     /// JSON logs for a systemd/journald host; plain text is friendlier locally.
@@ -127,7 +165,22 @@ struct RawConfig {
     worker: Worker,
 }
 
-#[derive(Debug, Deserialize)]
+/// The deserialised file also holds the raw secrets, so it is redacted too —
+/// it is private today, but a `Debug` that prints `hmac_secrets` is one
+/// `#[derive]` away from a leak the moment it is logged.
+impl std::fmt::Debug for RawConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RawConfig")
+            .field("log_json", &self.log_json)
+            .field("http", &self.http)
+            .field("turso", &self.turso)
+            .field("r2", &self.r2)
+            .field("worker", &self.worker)
+            .finish()
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Http {
     bind: String,
@@ -138,7 +191,21 @@ struct Http {
     max_body_bytes: usize,
 }
 
-#[derive(Debug, Deserialize)]
+impl std::fmt::Debug for Http {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Http")
+            .field("bind", &self.bind)
+            .field(
+                "hmac_secrets",
+                &format_args!("<{} redacted>", self.hmac_secrets.len()),
+            )
+            .field("max_clock_skew_seconds", &self.max_clock_skew_seconds)
+            .field("max_body_bytes", &self.max_body_bytes)
+            .finish()
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Turso {
     /// `libsql://…`, `https://…` for Turso Cloud, or `file:./data/core.db` /
@@ -148,7 +215,16 @@ struct Turso {
     auth_token: String,
 }
 
-#[derive(Debug, Deserialize)]
+impl std::fmt::Debug for Turso {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Turso")
+            .field("url", &self.url)
+            .field("auth_token", &redacted_token(&self.auth_token))
+            .finish()
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct R2Section {
     endpoint: String,
@@ -161,6 +237,19 @@ struct R2Section {
     /// public": the API's own `GET /api/v1/objects/{key}` is the only reader.
     #[serde(default)]
     public_base_url: String,
+}
+
+impl std::fmt::Debug for R2Section {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("R2Section")
+            .field("endpoint", &self.endpoint)
+            .field("bucket", &self.bucket)
+            .field("access_key_id", &"<redacted>")
+            .field("secret_access_key", &"<redacted>")
+            .field("region", &self.region)
+            .field("public_base_url", &self.public_base_url)
+            .finish()
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -240,7 +329,8 @@ impl Config {
             .with_context(|| format!("cannot read config file {}", path.display()))?;
         let raw: RawConfig = toml::from_str(&text)
             .with_context(|| format!("cannot parse config file {}", path.display()))?;
-        tracing::debug!(path = %path.display(), "configuration loaded");
+        // No `tracing::debug!` here: `Config::load` runs before `init_tracing`,
+        // so a log emitted here is silently dropped. `main` logs it instead.
         Self::from_raw(raw)
     }
 
@@ -558,5 +648,70 @@ mod tests {
         assert_eq!(r2.bucket, "b");
         // R2 ignores the region but SigV4 still has to name one.
         assert_eq!(r2.region, "auto");
+    }
+
+    /// A `Debug` impl on a struct that holds secrets is a leak with a long fuse:
+    /// it only takes one `?config` in an error path or one `tracing::debug!(?config)`
+    /// to put the HMAC secret and the Turso token in a log or a crash dump. The
+    /// rendered form must never contain either, in raw or hex form.
+    #[test]
+    fn debug_output_redacts_every_secret() {
+        let secret = "0123456789abcdef0123456789abcdef";
+        let token = "turso-auth-token-c0ffee";
+        let r2_secret = "r2-secret-access-key-c0ffee";
+        let text = format!(
+            r#"
+            [http]
+            bind = "127.0.0.1:8080"
+            hmac_secrets = ["{secret}", "{secret}"]
+
+            [turso]
+            url = "libsql://example.turso.io"
+            auth_token = "{token}"
+
+            [r2]
+            endpoint = "https://example.r2.cloudflarestorage.com"
+            bucket = "b"
+            access_key_id = "access-key-id"
+            secret_access_key = "{r2_secret}"
+            "#
+        );
+
+        let config = raw(&text).unwrap();
+        let rendered = format!("{config:?}");
+        for forbidden in [
+            secret.to_string(),
+            hex::encode(secret.as_bytes()),
+            token.to_string(),
+            r2_secret.to_string(),
+        ] {
+            assert!(
+                !rendered.contains(&forbidden),
+                "Config's Debug printed a secret: {rendered}"
+            );
+        }
+        assert!(rendered.contains("<2 redacted>"), "{rendered}");
+        assert!(rendered.contains("<redacted>"), "{rendered}");
+        // Non-secret fields stay readable, or the impl is useless for debugging.
+        assert!(rendered.contains("127.0.0.1:8080"), "{rendered}");
+
+        // The deserialised shape holds the same secrets and is redacted too.
+        let raw_form: RawConfig = toml::from_str(&text).unwrap();
+        let rendered_raw = format!("{raw_form:?}");
+        assert!(!rendered_raw.contains(secret), "{rendered_raw}");
+        assert!(!rendered_raw.contains(token), "{rendered_raw}");
+        assert!(!rendered_raw.contains(r2_secret), "{rendered_raw}");
+    }
+
+    #[test]
+    fn an_unset_token_is_labelled_as_empty() {
+        let config = raw(MINIMAL).unwrap();
+        let rendered = format!("{config:?}");
+        assert!(
+            rendered.contains("database_auth_token: \"<empty>\""),
+            "{rendered}"
+        );
+        // ...and a local path is not treated as a secret, so logs stay useful.
+        assert!(rendered.contains("file:./data/core.db"), "{rendered}");
     }
 }

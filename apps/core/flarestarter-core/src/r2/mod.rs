@@ -16,8 +16,9 @@ use std::{fmt, sync::Once, time::Duration};
 use bytes::Bytes;
 use chrono::Utc;
 use hmac::{Hmac, Mac};
-use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Uri};
-use http_body_util::{BodyExt, Full};
+use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, Uri};
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::body::Incoming;
 use hyper_rustls::HttpsConnector;
 use hyper_util::{
     client::legacy::{connect::HttpConnector, Client},
@@ -28,6 +29,35 @@ use sha2::{Digest, Sha256};
 use crate::error::{Error, Result};
 
 type HmacSha256 = Hmac<Sha256>;
+
+/// Response cap used when nobody configured a smaller one. Matches the default
+/// `http.max_body_bytes`: a response this process has to hold in memory has no
+/// business being larger than a request it accepts.
+pub const DEFAULT_MAX_OBJECT_BYTES: usize = 10 * 1024 * 1024;
+
+/// Cap for an R2 *error* body (an S3 XML document). Bounded separately because
+/// the object cap may be raised, and a 404 page is never worth 100 MiB.
+const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
+
+/// Cap for a `ListObjectsV2` document. Deliberately not `MAX_ERROR_BODY_BYTES`:
+/// that one is sized for an error page, while a legitimate listing of the 1,000
+/// keys `max_keys` allows is 200–500 KiB of XML. 2 MiB covers a full page with
+/// long keys and still bounds what a broken or hostile endpoint can make this
+/// process allocate.
+const MAX_LIST_BODY_BYTES: usize = 2 * 1024 * 1024;
+
+// Compile-time guards rather than a test: sharing the error cap with a listing
+// is the bug that was here, and it should fail the build, not a test run.
+const _: () = assert!(MAX_LIST_BODY_BYTES > MAX_ERROR_BODY_BYTES);
+const _: () = assert!(MAX_LIST_BODY_BYTES >= 2 * 1024 * 1024);
+
+/// One entry of a `ListObjectsV2` page. Only the two fields this process uses:
+/// the key and its size (the index in Turso is the richer record).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectEntry {
+    pub key: String,
+    pub size: u64,
+}
 
 #[derive(Clone)]
 pub struct R2Config {
@@ -62,12 +92,18 @@ impl fmt::Debug for R2Config {
 pub struct R2Client {
     config: R2Config,
     http: Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
+    /// Hard cap on a single `get_object` response. An object larger than this is
+    /// an error, not an allocation: R2 will happily serve a 5 GiB object to a
+    /// process that only has 512 MiB, and an OOM kill takes the job queue down
+    /// with it.
+    max_object_bytes: usize,
 }
 
 impl fmt::Debug for R2Client {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("R2Client")
             .field("config", &self.config)
+            .field("max_object_bytes", &self.max_object_bytes)
             .finish()
     }
 }
@@ -90,13 +126,49 @@ pub fn install_rustls_ring() {
 impl R2Client {
     pub fn new(config: R2Config) -> Result<Self> {
         install_rustls_ring();
+        // Validated here, not at the first upload: a typo in `endpoint` (or a
+        // `[r2]` section copied with its placeholder left in) must stop the
+        // process at startup, where the operator sees it, instead of turning
+        // every upload into a 500 at 3am.
+        let endpoint: Uri = config
+            .endpoint
+            .parse()
+            .map_err(|err| Error::Internal(format!("r2.endpoint is not a URL: {err}")))?;
+        if !matches!(endpoint.scheme_str(), Some("http" | "https")) {
+            return Err(Error::Internal(
+                "r2.endpoint must be an http:// or https:// URL".to_string(),
+            ));
+        }
+        if endpoint.host().is_none() {
+            return Err(Error::Internal("r2.endpoint has no host".to_string()));
+        }
         let https = hyper_rustls::HttpsConnectorBuilder::new()
             .with_webpki_roots()
             .https_or_http()
             .enable_http1()
+            // S3/R2 speak HTTP/1.1, but the TLS connection to a Cloudflare
+            // edge negotiates h2 more often than not; without this the client
+            // pays an ALPN downgrade on every connection. Both protocols are
+            // enabled, so an endpoint that only speaks h1 still works.
+            .enable_http2()
             .build();
         let http = Client::builder(TokioExecutor::new()).build(https);
-        Ok(Self { config, http })
+        Ok(Self {
+            config,
+            http,
+            max_object_bytes: DEFAULT_MAX_OBJECT_BYTES,
+        })
+    }
+
+    /// Cap on a single `get_object` response. `AppState` sets this from
+    /// `http.max_body_bytes` so a download can never be larger than an upload.
+    pub fn with_max_object_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_object_bytes = max_bytes.max(1);
+        self
+    }
+
+    pub fn max_object_bytes(&self) -> usize {
+        self.max_object_bytes
     }
 
     pub fn bucket(&self) -> &str {
@@ -135,11 +207,12 @@ impl R2Client {
             extra_headers.push(("content-disposition", disp.to_string()));
         }
 
-        let (status, resp_body) = self
+        let (status, resp) = self
             .signed_request(Method::PUT, key, None, body, &extra_headers)
             .await?;
 
         if !status.is_success() {
+            let resp_body = self.read_error_body(resp).await;
             return Err(Error::Internal(format_s3_error(
                 "PutObject",
                 status,
@@ -150,7 +223,7 @@ impl R2Client {
     }
 
     pub async fn get_object(&self, key: &str) -> Result<Option<Bytes>> {
-        let (status, resp_body) = self
+        let (status, resp) = self
             .signed_request(Method::GET, key, None, Bytes::new(), &[])
             .await?;
 
@@ -158,21 +231,74 @@ impl R2Client {
             return Ok(None);
         }
         if !status.is_success() {
+            let resp_body = self.read_error_body(resp).await;
             return Err(Error::Internal(format_s3_error(
                 "GetObject",
                 status,
                 &resp_body,
             )));
         }
-        Ok(Some(resp_body))
+
+        // Two bounds, because either alone is insufficient: `Content-Length`
+        // rejects an oversized object before a byte of it is read, and
+        // `Limited` still holds when the header is absent (chunked) or a lie.
+        if let Some(declared) = declared_length(&resp) {
+            if declared > self.max_object_bytes as u64 {
+                return Err(Error::Internal(format!(
+                    "R2 object exceeds the {}-byte download cap",
+                    self.max_object_bytes
+                )));
+            }
+        }
+
+        let bytes = self
+            .read_body(resp.into_body(), self.max_object_bytes)
+            .await?;
+        Ok(Some(bytes))
+    }
+
+    /// One page of `ListObjectsV2`. The caller pages by prefix; the list is
+    /// deliberately not used on the hot path (the `object` table indexes what
+    /// this process wrote), but a bucket can be read without it.
+    pub async fn list_objects(&self, prefix: &str, max_keys: usize) -> Result<Vec<ObjectEntry>> {
+        // S3 requires the query parameters in a canonical (sorted) order, and
+        // SigV4 signs the query string as sent.
+        let query = format!(
+            "list-type=2&max-keys={}&prefix={}",
+            max_keys.clamp(1, 1000),
+            encode_s3_segment(prefix)
+        );
+        let (status, resp) = self
+            .signed_request_to(
+                Method::GET,
+                &format!("/{}", encode_s3_segment(&self.config.bucket)),
+                Some(&query),
+                Bytes::new(),
+                &[],
+            )
+            .await?;
+
+        if !status.is_success() {
+            let resp_body = self.read_error_body(resp).await;
+            return Err(Error::Internal(format_s3_error(
+                "ListObjectsV2",
+                status,
+                &resp_body,
+            )));
+        }
+        let body = self
+            .read_body(resp.into_body(), MAX_LIST_BODY_BYTES)
+            .await?;
+        Ok(parse_list_objects(&body))
     }
 
     pub async fn delete_object(&self, key: &str) -> Result<()> {
-        let (status, resp_body) = self
+        let (status, resp) = self
             .signed_request(Method::DELETE, key, None, Bytes::new(), &[])
             .await?;
         // S3 DELETE is idempotent: deleting a missing key is a success.
         if !status.is_success() && status.as_u16() != 404 {
+            let resp_body = self.read_error_body(resp).await;
             return Err(Error::Internal(format_s3_error(
                 "DeleteObject",
                 status,
@@ -189,9 +315,59 @@ impl R2Client {
         query: Option<&str>,
         payload: Bytes,
         extra_headers: &[(&str, String)],
-    ) -> Result<(http::StatusCode, Bytes)> {
+    ) -> Result<(http::StatusCode, Response<Incoming>)> {
+        let path = build_s3_path(&self.config.bucket, key);
+        self.signed_request_to(method, &path, query, payload, extra_headers)
+            .await
+    }
+
+    /// Read a small diagnostic body (an S3 error document) without trusting its
+    /// length: bounded so a broken/malicious endpoint cannot exhaust memory.
+    async fn read_error_body(&self, resp: Response<Incoming>) -> Bytes {
+        match self.read_body(resp.into_body(), MAX_ERROR_BODY_BYTES).await {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                tracing::warn!(error = %err, "cannot read the R2 error body");
+                Bytes::new()
+            }
+        }
+    }
+
+    /// Collect a response body with a hard byte cap.
+    ///
+    /// `Limited` is the bound that matters: it stops polling the connection once
+    /// the cap is crossed, so the process never holds more than `max_bytes`
+    /// regardless of what the endpoint claims.
+    async fn read_body(&self, body: Incoming, max_bytes: usize) -> Result<Bytes> {
+        let limited = Limited::new(body, max_bytes);
+        let collected = tokio::time::timeout(self.config.request_timeout, limited.collect())
+            .await
+            .map_err(|_| Error::Internal("R2 response read timed out".to_string()))?
+            .map_err(|err| {
+                if err
+                    .downcast_ref::<http_body_util::LengthLimitError>()
+                    .is_some()
+                {
+                    Error::Internal(format!(
+                        "R2 response exceeds the {max_bytes}-byte download cap"
+                    ))
+                } else {
+                    Error::Internal(format!("R2 body read error: {err}"))
+                }
+            })?;
+        Ok(collected.to_bytes())
+    }
+
+    async fn signed_request_to(
+        &self,
+        method: Method,
+        encoded_path: &str,
+        query: Option<&str>,
+        payload: Bytes,
+        extra_headers: &[(&str, String)],
+    ) -> Result<(http::StatusCode, Response<Incoming>)> {
         let endpoint = self.config.endpoint.trim_end_matches('/');
-        let encoded_path = build_s3_path(&self.config.bucket, key);
+        let encoded_path = encoded_path.to_string();
         let url_str = match query {
             Some(q) if !q.is_empty() => format!("{endpoint}{encoded_path}?{q}"),
             _ => format!("{endpoint}{encoded_path}"),
@@ -293,13 +469,7 @@ impl R2Client {
             .map_err(|e| Error::Internal(format!("R2 transport error: {e}")))?;
 
         let status = resp.status();
-        let bytes = tokio::time::timeout(self.config.request_timeout, resp.into_body().collect())
-            .await
-            .map_err(|_| Error::Internal("R2 response read timed out".to_string()))?
-            .map_err(|e| Error::Internal(format!("R2 body read error: {e}")))?
-            .to_bytes();
-
-        Ok((status, bytes))
+        Ok((status, resp))
     }
 }
 
@@ -402,7 +572,11 @@ fn trimall(raw: &str) -> String {
 
 fn format_s3_error(op: &str, status: http::StatusCode, body: &[u8]) -> String {
     match extract_xml_tag(body, "Code") {
-        Some(code) => format!("R2 {op} failed with HTTP {} (code={code})", status.as_u16()),
+        Some(code) => format!(
+            "R2 {op} failed with HTTP {} (code={})",
+            status.as_u16(),
+            code.chars().take(64).collect::<String>()
+        ),
         None => format!("R2 {op} failed with HTTP {}", status.as_u16()),
     }
 }
@@ -417,8 +591,62 @@ fn extract_xml_tag(body: &[u8], tag: &str) -> Option<String> {
     if inner.is_empty() {
         None
     } else {
-        Some(inner.chars().take(64).collect())
+        Some(inner.to_string())
     }
+}
+
+/// `Content-Length`, when the response declares one.
+fn declared_length(resp: &Response<Incoming>) -> Option<u64> {
+    resp.headers()
+        .get(http::header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
+}
+
+/// Parse a `ListObjectsV2` document into entries.
+///
+/// Deliberately hand-rolled: the only XML shape this crate ever reads is
+/// `<Contents><Key>…</Key><Size>…</Size></Contents>`, and an XML dependency for
+/// two tags is a parser and its advisories in the deploy artifact.
+/// `IsTruncated`/`NextContinuationToken` are ignored on purpose — the caller
+/// pages by prefix, and a listing is never load-bearing for correctness (the
+/// `object` table is the index).
+fn parse_list_objects(body: &[u8]) -> Vec<ObjectEntry> {
+    let Ok(xml) = std::str::from_utf8(body) else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    let mut rest = xml;
+    while let Some(start) = rest.find("<Contents>") {
+        let after = &rest[start + "<Contents>".len()..];
+        let Some(end) = after.find("</Contents>") else {
+            break;
+        };
+        let block = &after[..end];
+        rest = &after[end + "</Contents>".len()..];
+        let Some(key) = extract_xml_tag(block.as_bytes(), "Key") else {
+            continue;
+        };
+        let size = extract_xml_tag(block.as_bytes(), "Size")
+            .and_then(|raw| raw.parse::<u64>().ok())
+            .unwrap_or(0);
+        entries.push(ObjectEntry {
+            key: unescape_xml(&key),
+            size,
+        });
+    }
+    entries
+}
+
+/// The five predefined entities S3 emits. `Key` values are URL-encoded on the
+/// wire by `EncodingType=url`, which this client does not request, so they arrive
+/// as XML text and have to be unescaped (`&amp;`, `&lt;`, …).
+fn unescape_xml(raw: &str) -> String {
+    raw.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 fn build_s3_path(bucket: &str, key: &str) -> String {
@@ -496,5 +724,66 @@ mod tests {
     #[test]
     fn signed_header_canonicalisation_collapses_whitespace() {
         assert_eq!(trimall("a   b\tc"), "a b c");
+    }
+
+    #[test]
+    fn list_objects_xml_is_parsed() {
+        let xml = br#"<?xml version="1.0" encoding="UTF-8"?>
+            <ListBucketResult>
+              <Name>test-bucket</Name>
+              <Contents><Key>avatars/u1.png</Key><Size>2048</Size></Contents>
+              <Contents><Key>a&amp;b/c d.txt</Key><Size>3</Size></Contents>
+              <IsTruncated>false</IsTruncated>
+            </ListBucketResult>"#;
+        assert_eq!(
+            parse_list_objects(xml),
+            vec![
+                ObjectEntry {
+                    key: "avatars/u1.png".to_string(),
+                    size: 2048,
+                },
+                ObjectEntry {
+                    key: "a&b/c d.txt".to_string(),
+                    size: 3,
+                },
+            ]
+        );
+        // An empty bucket and junk both parse to "nothing", not to an error: a
+        // listing is never load-bearing (the `object` table is the index).
+        assert!(parse_list_objects(b"<ListBucketResult></ListBucketResult>").is_empty());
+        assert!(parse_list_objects(b"not xml at all").is_empty());
+    }
+
+    fn config_with_endpoint(endpoint: &str) -> R2Config {
+        R2Config {
+            endpoint: endpoint.to_string(),
+            bucket: "b".to_string(),
+            access_key_id: "k".to_string(),
+            secret_access_key: "s".to_string(),
+            region: "auto".to_string(),
+            public_base_url: String::new(),
+            request_timeout: Duration::from_secs(1),
+        }
+    }
+
+    /// A broken `[r2]` must fail at startup. The alternative — swallowing the
+    /// error and running with `r2: None` — turns a config typo into "this
+    /// deployment has no object store", which is a supported state, so nobody
+    /// notices until an upload answers 501.
+    #[test]
+    fn a_malformed_endpoint_is_refused_at_construction() {
+        // `http:`/`https:` without `//` are read by the `http` crate as an
+        // authority (`host = "http"`), so the scheme check is the one that
+        // catches them; the host guard below it is defence in depth.
+        for (endpoint, expected) in [
+            ("not a url", "not a URL"),
+            ("ftp://example.com", "http:// or https://"),
+            ("http:", "http:// or https://"),
+        ] {
+            let err = R2Client::new(config_with_endpoint(endpoint)).unwrap_err();
+            assert!(err.to_string().contains(expected), "{endpoint}: {err}");
+        }
+        let client = R2Client::new(config_with_endpoint("http://127.0.0.1:9999")).unwrap();
+        assert_eq!(client.max_object_bytes(), DEFAULT_MAX_OBJECT_BYTES);
     }
 }

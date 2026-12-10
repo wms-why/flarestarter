@@ -91,6 +91,23 @@ pub struct SignatureHeaders<'a> {
     pub request_id: Option<&'a str>,
 }
 
+/// A header set that passed every check that does not need the body.
+///
+/// It exists so the middleware can refuse an unauthenticated request *before*
+/// buffering up to `http.max_body_bytes` of it: shape, freshness and request-id
+/// format are all header-locally checkable, and only the HMAC needs the bytes.
+/// Nothing in here is a secret (a digest the caller already sent, a timestamp, a
+/// request id), so `Debug` is derived.
+#[derive(Debug)]
+pub(crate) struct ParsedSignature {
+    signature: Vec<u8>,
+    timestamp: i64,
+    /// The timestamp exactly as sent: the canonical string signs the header
+    /// value, so re-formatting the parsed integer would change the bytes.
+    timestamp_raw: String,
+    request_id: String,
+}
+
 /// Verifies signatures and remembers the request ids it accepted.
 pub struct SignatureVerifier {
     secrets: Vec<Vec<u8>>,
@@ -129,7 +146,9 @@ impl SignatureVerifier {
     ///
     /// `query` is the raw query string as received (`""` when absent), and
     /// `body` the exact bytes — the signature is over what was sent, so the body
-    /// must be buffered before this runs.
+    /// must be buffered before this runs. Callers that must reject a bad header
+    /// set *before* buffering call [`Self::verify_headers`] first and
+    /// [`Self::verify_body`] once the bytes exist; this is the two of them.
     pub fn verify(
         &self,
         headers: SignatureHeaders<'_>,
@@ -139,6 +158,21 @@ impl SignatureVerifier {
         body: &[u8],
         now: DateTime<Utc>,
     ) -> Result<(), VerifyError> {
+        let parsed = self.verify_headers(headers, now)?;
+        self.verify_body(parsed, method, path, query, body, now)
+    }
+
+    /// Everything that can be decided from the headers alone: presence,
+    /// request-id shape, timestamp parse and clock window, signature shape.
+    ///
+    /// Deliberately does **not** touch the replay cache: only a request whose
+    /// HMAC matched may enter it, or an unauthenticated caller could fill the
+    /// map and evict the ids that matter.
+    pub(crate) fn verify_headers(
+        &self,
+        headers: SignatureHeaders<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<ParsedSignature, VerifyError> {
         let signature_header = headers.signature.ok_or(VerifyError::MissingSignature)?;
         let timestamp_raw = headers.timestamp.ok_or(VerifyError::MissingTimestamp)?;
         let request_id = headers.request_id.ok_or(VerifyError::MissingRequestId)?;
@@ -162,28 +196,47 @@ impl SignatureVerifier {
         if presented.len() != 64 {
             return Err(VerifyError::MalformedSignature);
         }
-        let presented = hex::decode(presented).map_err(|_| VerifyError::MalformedSignature)?;
+        let signature = hex::decode(presented).map_err(|_| VerifyError::MalformedSignature)?;
 
+        Ok(ParsedSignature {
+            signature,
+            timestamp,
+            timestamp_raw: timestamp_raw.trim().to_string(),
+            request_id,
+        })
+    }
+
+    /// The body half: HMAC first, replay cache second. A signature that does not
+    /// match never reaches the cache.
+    pub(crate) fn verify_body(
+        &self,
+        parsed: ParsedSignature,
+        method: &str,
+        path: &str,
+        query: &str,
+        body: &[u8],
+        now: DateTime<Utc>,
+    ) -> Result<(), VerifyError> {
         let canonical = canonical_request_string(
             method,
             path,
             query,
-            timestamp_raw.trim(),
-            &request_id,
+            &parsed.timestamp_raw,
+            &parsed.request_id,
             &body_sha256_hex(body),
         );
-        if !self.matches_any_secret(&canonical, &presented) {
+        if !self.matches_any_secret(&canonical, &parsed.signature) {
             return Err(VerifyError::BadSignature);
         }
 
         // Only *accepted* ids enter the cache: otherwise an unauthenticated
         // caller could fill the map and evict the ids that matter.
-        let expires_at = timestamp + self.max_skew_seconds * 2;
+        let expires_at = parsed.timestamp + self.max_skew_seconds * 2;
         let mut cache = self
             .replay
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !cache.insert(&request_id, expires_at, now.timestamp()) {
+        if !cache.insert(&parsed.request_id, expires_at, now.timestamp()) {
             return Err(VerifyError::Replayed);
         }
         Ok(())
@@ -475,5 +528,48 @@ mod tests {
         // dropping it is safe: a stale request cannot reach this code.)
         assert!(cache.insert("a", 200, 61));
         assert_eq!(cache.seen["a"], 200);
+    }
+
+    /// The split exists so the middleware can refuse a request before buffering
+    /// its body. That is only safe if the header half is side-effect free: an
+    /// unauthenticated caller must not be able to claim request ids.
+    #[test]
+    fn a_header_only_check_never_claims_the_request_id() {
+        let v = verifier();
+        let signature = format!("v1={VECTOR_SIGNATURE}");
+        let h = headers(&signature);
+        v.verify_headers(h, now()).unwrap();
+        v.verify_headers(h, now()).unwrap();
+        // The id is still free, so the full check (which does claim it) passes...
+        v.verify(h, "POST", "/api/v1/jobs", "", br#"{"kind":"noop"}"#, now())
+            .unwrap();
+        // ...and only then is a second one refused.
+        assert_eq!(
+            v.verify(h, "POST", "/api/v1/jobs", "", br#"{"kind":"noop"}"#, now()),
+            Err(VerifyError::Replayed)
+        );
+    }
+
+    /// Same guarantee from the other side: a body that does not match the
+    /// signature never enters the replay cache, so a wrong-secret request cannot
+    /// burn the victim's request id.
+    #[test]
+    fn a_bad_signature_is_never_remembered() {
+        let v = SignatureVerifier::new(vec![b"the-real-secret-the-real-secret-32x".to_vec()], 300);
+        let signature = format!("v1={VECTOR_SIGNATURE}");
+        assert_eq!(
+            v.verify(headers(&signature), "POST", "/api/v1/jobs", "", b"", now()),
+            Err(VerifyError::BadSignature)
+        );
+        let claims = v
+            .replay
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .seen
+            .len();
+        assert_eq!(
+            claims, 0,
+            "an unauthenticated request entered the replay cache"
+        );
     }
 }

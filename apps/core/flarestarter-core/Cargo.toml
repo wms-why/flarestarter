@@ -46,3 +46,7 @@ uuid.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 tower.workspace = true
+# Only the integration tests need it, to serve a response body without a
+# `Content-Length` (the path where `Limited` — not the header check — is what
+# bounds an oversized R2 object).
+http-body.workspace = true

@@ -13,7 +13,7 @@
 //!
 //! Internal derivation keeps `500`s opaque: a libSQL error string can contain
 //! the database URL, so it is logged here and reported to the caller as
-//! `storage_unavailable`.
+//! `storage_unavailable` with a fixed message (never the driver's prose).
 
 use axum::{
     http::StatusCode,
@@ -109,18 +109,31 @@ impl AppError {
             AppError::Database(_) | AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
+
+    /// The `message` field that goes on the wire.
+    ///
+    /// A `4xx` message is meant to be acted on by the caller, so it is passed
+    /// through. A `5xx` message is not: it describes *our* failure, and the only
+    /// thing a caller can do with it is retry — while the detail (`libsql://…`
+    /// including the token, a filesystem path, an S3 response body) is exactly
+    /// what must not cross the tunnel. The detail is logged instead.
+    fn public_message(&self) -> String {
+        match self {
+            AppError::Database(_) => "storage backend unavailable".to_string(),
+            AppError::Internal(_) => "internal server error".to_string(),
+            other => other.to_string(),
+        }
+    }
 }
 
 impl From<libsql::Error> for AppError {
     fn from(err: libsql::Error) -> Self {
-        tracing::error!(error = %err, "database call failed");
         AppError::Database(err.to_string())
     }
 }
 
 impl From<StoreError> for AppError {
     fn from(err: StoreError) -> Self {
-        tracing::error!(error = %err, "storage operation failed");
         AppError::Database(err.to_string())
     }
 }
@@ -143,12 +156,89 @@ impl From<Error> for AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let status = self.status();
+        // One log per failed request, in one place: the detail of a `5xx` lives
+        // here and nowhere else, so no future handler can widen the wire body by
+        // constructing the variant directly instead of going through `From`.
+        if status.is_server_error() {
+            match &self {
+                AppError::Database(detail) | AppError::Internal(detail) => tracing::error!(
+                    status = status.as_u16(),
+                    code = self.code(),
+                    error = %detail,
+                    "request failed"
+                ),
+                _ => {}
+            }
+        }
         let body = Json(json!({
             "error": {
                 "code": self.code(),
-                "message": self.to_string(),
+                "message": self.public_message(),
             }
         }));
         (status, body).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn body_of(error: AppError) -> (StatusCode, String) {
+        let response = error.into_response();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .expect("error bodies are small");
+        (status, String::from_utf8_lossy(&bytes).to_string())
+    }
+
+    /// A libSQL failure carries the connection string, and on a remote database
+    /// that string includes the auth token. It is logged (the operator needs it)
+    /// and replaced on the wire (the caller must not see it).
+    #[tokio::test]
+    async fn a_database_error_never_echoes_the_url_or_the_token() {
+        let (status, body) = body_of(AppError::Database(
+            "libsql://secret-token@host.turso.io".to_string(),
+        ))
+        .await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(
+            !body.contains("secret-token"),
+            "the token reached the wire: {body}"
+        );
+        assert!(
+            !body.contains("libsql://"),
+            "the URL reached the wire: {body}"
+        );
+        assert!(body.contains("\"code\":\"storage_unavailable\""), "{body}");
+        assert!(
+            body.contains("storage backend unavailable"),
+            "the fixed message is part of the wire contract: {body}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_internal_error_is_opaque_too() {
+        let (status, body) = body_of(AppError::Internal(
+            "R2 GetObject failed with HTTP 500 (code=InternalError)".to_string(),
+        ))
+        .await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(!body.contains("GetObject"), "{body}");
+        assert!(!body.contains("InternalError"), "{body}");
+        assert!(body.contains("internal server error"), "{body}");
+        assert!(body.contains("\"code\":\"internal_error\""), "{body}");
+    }
+
+    /// A `4xx` is actionable, so its message survives verbatim.
+    #[tokio::test]
+    async fn client_errors_stay_actionable() {
+        let (status, body) = body_of(AppError::InvalidRequest(
+            "unknown status filter".to_string(),
+        ))
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body.contains("unknown status filter"), "{body}");
     }
 }

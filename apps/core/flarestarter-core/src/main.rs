@@ -86,6 +86,16 @@ where
 async fn serve(config_path: Option<PathBuf>) -> Result<()> {
     let config = Arc::new(Config::load(config_path.as_deref())?);
     init_tracing(config.log_json);
+    // After `init_tracing`, not inside `Config::load`: a `debug!` emitted before
+    // the subscriber exists is dropped without a trace. Nothing secret is logged
+    // — `Config`'s own `Debug` redacts the secrets, and this line reads flags.
+    tracing::debug!(
+        bind = %config.bind,
+        worker_enabled = config.worker_enabled,
+        r2 = config.r2.is_some(),
+        log_json = config.log_json,
+        "configuration loaded"
+    );
 
     let store = Arc::new(
         Store::open(&config.database_url, &config.database_auth_token)
@@ -100,11 +110,17 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
     }
 
     let registry = Arc::new(Registry::with_builtins());
-    let state = Arc::new(AppState::new(
-        Arc::clone(&store),
-        Arc::clone(&config),
-        Arc::clone(&registry),
-    ));
+    // A configured-but-broken `[r2]` stops the process here: booting without it
+    // would answer 501 on every upload, which is indistinguishable from "this
+    // deployment has no object store" and only shows up as a failed upload.
+    let state = Arc::new(
+        AppState::new(
+            Arc::clone(&store),
+            Arc::clone(&config),
+            Arc::clone(&registry),
+        )
+        .context("cannot initialise the object store from [r2]")?,
+    );
     if state.r2.is_none() {
         tracing::warn!(
             "no [r2] section: object routes answer 501 and only the job queue is usable"
@@ -135,11 +151,23 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
     );
 
     axum::serve(listener, api::router(Arc::clone(&state)))
-        .with_graceful_shutdown(await_shutdown())
+        .with_graceful_shutdown({
+            let shutdown_tx = shutdown_tx.clone();
+            async move {
+                await_shutdown().await;
+                // Tell the consumer to stop claiming *now*, before the HTTP
+                // drain: axum's drain can take as long as the slowest in-flight
+                // request (up to the 30s router timeout), and every job claimed
+                // in that window is work nobody is waiting for. The worker still
+                // finishes what it already claimed.
+                let _ = shutdown_tx.send(true);
+            }
+        })
         .await
         .context("the HTTP server failed")?;
 
-    // Stop claiming, drain the in-flight batch, then exit.
+    // Idempotent: the signal handler already sent it; this covers the path where
+    // the server ends for another reason.
     let _ = shutdown_tx.send(true);
     if let Some(consumer) = consumer {
         let _ = consumer.await;
@@ -151,6 +179,7 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
 async fn migrate(config_path: Option<PathBuf>) -> Result<()> {
     let config = Config::load(config_path.as_deref())?;
     init_tracing(config.log_json);
+    tracing::debug!(bind = %config.bind, "configuration loaded");
     let store = Store::open(&config.database_url, &config.database_auth_token).await?;
     let applied = store.migrate().await?;
     if applied.is_empty() {

@@ -201,6 +201,39 @@ async fn error_envelope_and_status() {
     );
 }
 
+/// The two `5xx` messages are part of the wire contract even though the fixture
+/// only pins the `501` envelope: the Worker retries on the `code`, and an
+/// operator greps the `message`. They are fixed strings precisely so that a
+/// libSQL/Turso URL or token can never appear in one.
+#[tokio::test]
+async fn server_error_messages_are_fixed_strings() {
+    async fn message_of(error: AppError) -> String {
+        let bytes = to_bytes(error.into_response().into_body(), 64 * 1024)
+            .await
+            .expect("error bodies are small");
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        body["error"]["message"]
+            .as_str()
+            .expect("the envelope always carries a message")
+            .to_string()
+    }
+
+    assert_eq!(
+        message_of(AppError::Database(
+            "libsql://token@host.turso.io: connection refused".to_string()
+        ))
+        .await,
+        "storage backend unavailable"
+    );
+    assert_eq!(
+        message_of(AppError::Internal(
+            "R2 GetObject failed with HTTP 500".to_string()
+        ))
+        .await,
+        "internal server error"
+    );
+}
+
 /// Every code the API can put on the wire, straight from `AppError::code()`.
 ///
 /// The fixture is the list the Worker is allowed to branch on, so a new variant

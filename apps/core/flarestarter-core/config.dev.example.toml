@@ -78,6 +78,16 @@ concurrency = 4
 poll_interval_ms = 500
 # A job whose handler runs longer than this is returned to the queue by the
 # lease sweep and may run twice — keep handlers idempotent and short.
+#
+# Two caps are derived from this value, so it is the one number to raise when a
+# handler is legitimately slow:
+#   - each handler is abandoned after `lease_seconds - 5` (min 1s), so a stuck
+#     handler fails one attempt instead of holding the row until the lease ends;
+#   - the lease sweep runs every `lease_seconds / 6`, clamped to 5–30s, instead
+#     of on every poll (a sweep per 500ms idle poll is ~15.5M remote SQL calls a
+#     month per instance, almost all of them finding nothing).
 lease_seconds = 60
+# Exponential, with 0.8×–1.0× jitter so a batch that failed together does not
+# retry together. Never shorter than 1s.
 backoff_base_ms = 5000
 backoff_max_ms = 600000

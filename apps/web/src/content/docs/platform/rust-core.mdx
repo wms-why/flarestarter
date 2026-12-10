@@ -97,7 +97,7 @@ binding 是**结构化探测**的（有可调用的 `fetch` 就当 binding），
 | `POST` | `/api/v1/jobs/{id}/requeue` | 仅 `failed` 可重排，重置尝试预算 |
 | `GET` | `/api/v1/objects` | 元数据列表：`?prefix=&limit=`（默认 50，上限 200） |
 | `PUT` | `/api/v1/objects/{*key}` | 写 R2 + 索引行；`content-type` 取自请求头 |
-| `GET` | `/api/v1/objects/{*key}` | 读字节（`content-type` / `content-disposition` 来自索引行） |
+| `GET` | `/api/v1/objects/{*key}` | 读字节（`content-type` / `content-disposition` 来自索引行，带 `X-Content-Type-Options: nosniff`） |
 | `DELETE` | `/api/v1/objects/{*key}` | 删 R2 对象与索引行，返回 204 |
 
 两条容易踩的语义：
@@ -148,6 +148,12 @@ binding 是**结构化探测**的（有可调用的 `fetch` 就当 binding），
 - **每次终态写入都带 `attempts = ?` 守卫**：租约过期被别人重新认领后，旧消费者写不进结果。只守卫 `status = 'sending'` 是不够的——这正是租约要防的那个 bug。
 - **至少一次**：handler 跑完但写回前进程死掉，任务会再跑一次。因此 handler 必须幂等，`attempt_log` 让重复可见。
 - **handler 可返回永久失败**（`HandlerError::permanent`），跳过重试预算，而不是在退避里烧掉。
+- **并发是滑动窗口，不是分块。** 一个慢任务只占自己那一个槽位，`concurrency - 1` 个空槽不会陪它一起等。
+- **每个 handler 有超时**（`lease_seconds - 5`，最少 1s）：卡死的 handler 记一次 `handler_timeout` 临时失败，而不是抱着租约直到进程吃 `SIGKILL`。
+- **handler panic 也会落账**：worker 捕获 `JoinError` 并按守卫写回 `handler_panic`，任务不会在 `sending` 里躺满一个租约。
+- **退避带抖动**（指数的 0.8×–1.0×，下限 1s、上限 `backoff_max`）：同一时刻失败的一批任务不会在同一时刻一起重试。
+- **租约清理按节奏跑**（`lease_seconds / 6`，夹在 5–30s），启动时先跑一次；不是每 500ms 空闲轮询都扫一遍全表。
+- **5xx 的 `message` 是固定文案**（`storage backend unavailable` / `internal server error`）：libSQL 的错误串可能带着数据库 URL 和 token，它只进日志，不上线。
 
 ## 本地开发
 

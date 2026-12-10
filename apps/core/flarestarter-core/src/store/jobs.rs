@@ -34,6 +34,10 @@ use super::{format_ts, now_ts, parse_ts, StoreError};
 const JOB_COLUMNS: &str = "id, kind, reference, status, attempts, max_attempts, payload, \
 created_at, updated_at, next_attempt_at, lease_expires_at, last_error, error_code, finished_at";
 
+/// The same list without `payload`, for the list view. See [`list_job_from_row`].
+const JOB_COLUMNS_WITHOUT_PAYLOAD: &str = "id, kind, reference, status, attempts, max_attempts, \
+created_at, updated_at, next_attempt_at, lease_expires_at, last_error, error_code, finished_at";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum JobStatus {
@@ -391,6 +395,12 @@ impl super::Store {
 
     /// Newest first. List views blank the payload: a 20-row page of jobs would
     /// otherwise carry 20 opaque blobs nobody on the page renders.
+    ///
+    /// That is why the `SELECT` omits `payload` entirely instead of reading it
+    /// and dropping it: a Turso row travels over the wire, so `SELECT payload`
+    /// plus a `serde_json::from_str` per row is pure cost for a value this
+    /// function is documented to discard. `get()` and `claim()` still read it —
+    /// the consumer needs the payload, and so does the detail view.
     pub async fn list(
         &self,
         status: Option<JobStatus>,
@@ -398,9 +408,12 @@ impl super::Store {
     ) -> Result<Vec<Job>, StoreError> {
         let sql = match status {
             Some(_) => format!(
-                "SELECT {JOB_COLUMNS} FROM job WHERE status = ? ORDER BY created_at DESC LIMIT ?"
+                "SELECT {JOB_COLUMNS_WITHOUT_PAYLOAD} FROM job WHERE status = ? \
+                 ORDER BY created_at DESC LIMIT ?"
             ),
-            None => format!("SELECT {JOB_COLUMNS} FROM job ORDER BY created_at DESC LIMIT ?"),
+            None => format!(
+                "SELECT {JOB_COLUMNS_WITHOUT_PAYLOAD} FROM job ORDER BY created_at DESC LIMIT ?"
+            ),
         };
         let mut rows = match status {
             Some(status) => {
@@ -412,9 +425,7 @@ impl super::Store {
         };
         let mut jobs = Vec::new();
         while let Some(row) = rows.next().await? {
-            let mut job = job_from_row(&row)?;
-            job.payload = None;
-            jobs.push(job);
+            jobs.push(list_job_from_row(&row)?);
         }
         Ok(jobs)
     }
@@ -493,9 +504,6 @@ impl super::Store {
 }
 
 fn job_from_row(row: &Row) -> Result<Job, StoreError> {
-    let status_raw: String = row.get(3)?;
-    let status = JobStatus::parse(&status_raw)
-        .ok_or_else(|| StoreError::Decode(format!("unknown job status {status_raw:?}")))?;
     let payload_raw: Option<String> = row.get(6)?;
     let payload = match payload_raw {
         Some(raw) if !raw.trim().is_empty() => Some(
@@ -504,7 +512,28 @@ fn job_from_row(row: &Row) -> Result<Job, StoreError> {
         ),
         _ => None,
     };
+    job_from_columns(row, payload, 7)
+}
 
+/// The list shape: `JOB_COLUMNS_WITHOUT_PAYLOAD`, so there is no payload column
+/// to read or parse and every column after `max_attempts` sits one place earlier.
+/// Kept next to `job_from_row` because both are bound to the constants above;
+/// `listing_blanks_the_payload_but_get_keeps_it` fails if the two drift.
+fn list_job_from_row(row: &Row) -> Result<Job, StoreError> {
+    job_from_columns(row, None, 6)
+}
+
+/// Map a row that starts with the shared prefix
+/// `id, kind, reference, status, attempts, max_attempts[, payload]`.
+/// `created_at_at` is where `created_at` lives: 7 with a payload column, 6 without.
+fn job_from_columns(
+    row: &Row,
+    payload: Option<Value>,
+    created_at_at: i32,
+) -> Result<Job, StoreError> {
+    let status_raw: String = row.get(3)?;
+    let status = JobStatus::parse(&status_raw)
+        .ok_or_else(|| StoreError::Decode(format!("unknown job status {status_raw:?}")))?;
     Ok(Job {
         id: row.get(0)?,
         kind: row.get(1)?,
@@ -513,17 +542,17 @@ fn job_from_row(row: &Row) -> Result<Job, StoreError> {
         attempts: row.get(4)?,
         max_attempts: row.get(5)?,
         payload,
-        created_at: parse_ts(&row.get::<String>(7)?)?,
-        updated_at: parse_ts(&row.get::<String>(8)?)?,
-        next_attempt_at: parse_ts(&row.get::<String>(9)?)?,
+        created_at: parse_ts(&row.get::<String>(created_at_at)?)?,
+        updated_at: parse_ts(&row.get::<String>(created_at_at + 1)?)?,
+        next_attempt_at: parse_ts(&row.get::<String>(created_at_at + 2)?)?,
         lease_expires_at: row
-            .get::<Option<String>>(10)?
+            .get::<Option<String>>(created_at_at + 3)?
             .map(|raw| parse_ts(&raw))
             .transpose()?,
-        last_error: row.get(11)?,
-        error_code: row.get(12)?,
+        last_error: row.get(created_at_at + 4)?,
+        error_code: row.get(created_at_at + 5)?,
         finished_at: row
-            .get::<Option<String>>(13)?
+            .get::<Option<String>>(created_at_at + 6)?
             .map(|raw| parse_ts(&raw))
             .transpose()?,
     })
@@ -656,9 +685,39 @@ mod tests {
         let listed = store.list(None, 10).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert!(listed[0].payload.is_none());
+        // The other columns must survive the narrower SELECT: an off-by-one in
+        // the column map would show up here, not in production.
+        assert_eq!(listed[0].id, job.id);
+        assert_eq!(listed[0].kind, "noop");
+        assert_eq!(listed[0].status, JobStatus::Pending);
+        assert_eq!(listed[0].max_attempts, job.max_attempts);
+        assert!(listed[0].lease_expires_at.is_none());
+        assert_eq!(listed[0].last_error, None);
+
+        // The filtered list uses the same shape.
+        let filtered = store.list(Some(JobStatus::Pending), 10).await.unwrap();
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].id, job.id);
+        assert!(filtered[0].payload.is_none());
 
         let fetched = store.get(&job.id).await.unwrap().unwrap();
         assert!(fetched.payload.is_some());
+        assert_eq!(fetched.id, listed[0].id);
+        assert_eq!(fetched.created_at, listed[0].created_at);
+    }
+
+    /// `next_attempt_at` is the newest timestamp a claim reads, so listing a
+    /// `sending` row exercises the `lease_expires_at` column too.
+    #[tokio::test]
+    async fn a_listed_sending_job_carries_its_lease() {
+        let (_dir, store) = store().await;
+        store.enqueue(&new_job(None)).await.unwrap();
+        let claimed = store.claim(1, Duration::from_secs(60)).await.unwrap();
+        let listed = store.list(Some(JobStatus::Sending), 10).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].attempts, 1);
+        assert_eq!(listed[0].lease_expires_at, claimed[0].lease_expires_at);
+        assert!(listed[0].lease_expires_at.is_some());
     }
 
     #[test]
@@ -666,9 +725,15 @@ mod tests {
         use crate::store::backoff_delay;
         let base = Duration::from_secs(5);
         let max = Duration::from_secs(60);
-        assert_eq!(backoff_delay(1, base, max), Duration::from_secs(5));
-        assert_eq!(backoff_delay(2, base, max), Duration::from_secs(10));
-        assert_eq!(backoff_delay(3, base, max), Duration::from_secs(20));
-        assert_eq!(backoff_delay(9, base, max), Duration::from_secs(60));
+        // Jittered: each step is the exponential delay or up to 20% less, never
+        // more, and never below the 1s floor.
+        let ranges = [(1u32, 4u64, 5u64), (2, 8, 10), (3, 16, 20), (9, 48, 60)];
+        for (attempts, low, high) in ranges {
+            let delay = backoff_delay(attempts as i64, base, max);
+            assert!(
+                delay >= Duration::from_secs(low) && delay <= Duration::from_secs(high),
+                "attempt {attempts}: {delay:?} outside {low}s..={high}s"
+            );
+        }
     }
 }

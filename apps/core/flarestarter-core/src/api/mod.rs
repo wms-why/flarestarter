@@ -15,8 +15,9 @@
 use std::sync::Arc;
 
 use axum::{
+    body::Body,
     extract::{DefaultBodyLimit, State},
-    http::StatusCode,
+    http::{Request, StatusCode},
     middleware,
     response::{IntoResponse, Response},
     routing::{get, post, put},
@@ -67,26 +68,30 @@ impl std::fmt::Debug for AppState {
 }
 
 impl AppState {
+    /// Build the shared state. Fails when `[r2]` is configured but unusable.
+    ///
+    /// The distinction matters and is the whole point of the `Option`: an
+    /// *absent* `[r2]` is a supported deployment (object routes answer 501, the
+    /// queue works), while a *present but broken* `[r2]` is a configuration bug
+    /// that used to be logged once and then silently downgraded to `None` —
+    /// which looks exactly like "no R2 configured" from the outside, so the
+    /// first symptom was an upload failing in production with 501.
     pub fn new(
         store: Arc<Store>,
         config: Arc<Config>,
         registry: Arc<crate::worker::Registry>,
-    ) -> Self {
+    ) -> Result<Self, crate::error::Error> {
         let verifier = Arc::new(SignatureVerifier::new(
             config.hmac_secrets.clone(),
             config.max_clock_skew_seconds,
         ));
-        let r2 = config.r2.clone().and_then(|cfg| {
-            match R2Client::new(cfg) {
-                Ok(client) => Some(Arc::new(client)),
-                Err(err) => {
-                    // A bad R2 config should not stop the queue from working.
-                    tracing::error!(error = %err, "R2 client could not be initialised");
-                    None
-                }
-            }
-        });
-        Self {
+        let r2 = match config.r2.clone() {
+            None => None,
+            Some(cfg) => Some(Arc::new(
+                R2Client::new(cfg)?.with_max_object_bytes(config.max_body_bytes),
+            )),
+        };
+        Ok(Self {
             store,
             max_body_bytes: config.max_body_bytes,
             config,
@@ -94,7 +99,7 @@ impl AppState {
             r2,
             registry,
             started_at: Utc::now(),
-        }
+        })
     }
 }
 
@@ -127,9 +132,54 @@ pub fn router(state: Arc<AppState>) -> Router {
             StatusCode::REQUEST_TIMEOUT,
             std::time::Duration::from_secs(30),
         ))
-        .layer(TraceLayer::new_for_http())
+        // The span carries the caller's request id (the same id the Worker logs
+        // and signs), never a credential: no `x-signature`, no `authorization`,
+        // and the value is sanitised and length-capped first so a caller cannot
+        // inject log lines through it.
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|request: &Request<Body>| {
+                let request_id = request
+                    .headers()
+                    .get(crate::auth::REQUEST_ID_HEADER)
+                    .and_then(|value| value.to_str().ok())
+                    .map(sanitize_request_id)
+                    .unwrap_or_else(|| "-".to_string());
+                tracing::info_span!(
+                    "http",
+                    method = %request.method(),
+                    path = %request.uri().path(),
+                    request_id = %request_id,
+                )
+            }),
+        )
         .layer(DefaultBodyLimit::max(max_body))
         .with_state(state)
+}
+
+/// A request id as it may appear in a span: `[A-Za-z0-9_-]`, at most 64 chars.
+///
+/// The header is caller-controlled, and a span field ends up in the log line, so
+/// a value containing newlines or spaces could forge log entries. Anything
+/// outside the allow-list is replaced rather than stripped, so a forged value
+/// stays visible as `-` instead of quietly looking like a different id.
+pub(crate) fn sanitize_request_id(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .take(64)
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if cleaned.is_empty() {
+        "-".to_string()
+    } else {
+        cleaned
+    }
 }
 
 /// `GET /healthz` body — part of the wire contract (`tests/wire_contract.rs`
@@ -221,5 +271,22 @@ mod tests {
         assert_eq!(clamp_limit(Some(0), 20, 100), 1);
         assert_eq!(clamp_limit(Some(-5), 20, 100), 1);
         assert_eq!(clamp_limit(Some(1_000), 20, 100), 100);
+    }
+
+    /// The request id goes into a span, which goes into a log line. A value with
+    /// a newline in it must not be able to forge one.
+    #[test]
+    fn request_ids_are_sanitised_and_length_capped() {
+        assert_eq!(
+            sanitize_request_id("00112233445566778899aabbccddeeff"),
+            "00112233445566778899aabbccddeeff"
+        );
+        assert_eq!(sanitize_request_id("  abc-123_XYZ  "), "abc-123_XYZ");
+        assert_eq!(sanitize_request_id(""), "-");
+        assert_eq!(sanitize_request_id("  "), "-");
+        // Injection attempts stay on one line and inside the allow-list.
+        assert_eq!(sanitize_request_id("a\nb=evil"), "a-b-evil");
+        assert!(!sanitize_request_id("a\r\nb=c").contains('\n'));
+        assert_eq!(sanitize_request_id(&"z".repeat(200)).len(), 64);
     }
 }

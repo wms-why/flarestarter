@@ -23,8 +23,18 @@ pub use jobs::{
 
 /// The embedded migrations, in order. The name is the primary key of
 /// `schema_migration`, so a partially applied run resumes cleanly.
-const MIGRATIONS: &[(&str, &str)] =
-    &[("0001_init", include_str!("../../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_init", include_str!("../../migrations/0001_init.sql")),
+    (
+        "0002_indexes",
+        include_str!("../../migrations/0002_indexes.sql"),
+    ),
+];
+
+/// Lowest fraction of the exponential delay a retry may wait for, and the floor
+/// under every computed delay. See [`backoff_delay`].
+const JITTER_FLOOR: f64 = 0.8;
+const MIN_BACKOFF: Duration = Duration::from_secs(1);
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -127,9 +137,14 @@ impl Store {
                 .execute_batch(sql)
                 .await
                 .with_context(|| format!("migration {name} failed"))?;
+            // `OR IGNORE`, not a bare INSERT: two instances starting at the same
+            // time both see the migration as unapplied, both run the (idempotent)
+            // DDL, and both then try to record it. The loser of that race would
+            // crash the whole process on a `UNIQUE` violation of a row that is
+            // already there — a startup that fails for having succeeded.
             self.conn
                 .execute(
-                    "INSERT INTO schema_migration (name, applied_at) VALUES (?, ?)",
+                    "INSERT OR IGNORE INTO schema_migration (name, applied_at) VALUES (?, ?)",
                     libsql::params![*name, format_ts(now_ts())],
                 )
                 .await
@@ -180,14 +195,32 @@ pub fn parse_ts(raw: &str) -> Result<DateTime<Utc>, StoreError> {
         .map_err(|err| StoreError::Decode(format!("bad timestamp {raw:?}: {err}")))
 }
 
-/// Exponential backoff with a hard ceiling. `attempts_used` is the attempt just
-/// consumed (1-based), so the first retry waits `base`.
+/// Exponential backoff with a hard ceiling, plus bounded jitter. `attempts_used`
+/// is the attempt just consumed (1-based), so the first retry waits about
+/// `base`.
+///
+/// The jitter is `[0.8×, 1.0×]` of the exponential delay: without it, every job
+/// that failed at the same moment is retried at the same moment, which turns a
+/// queue-wide hiccup (a Turso blip, an upstream 503) into a synchronised retry
+/// storm that repeats on every backoff step. Shrinking rather than stretching
+/// keeps the ceiling meaningful. The floor is 1s (a sub-second floor is not a
+/// backoff, it is a spin) and the ceiling is `max`, clamped last so a test-sized
+/// `max` still wins over the floor.
+///
+/// The randomness is `rand::thread_rng()`: the delay only has to be
+/// unpredictable to *other* instances, not reproducible.
 pub fn backoff_delay(attempts_used: i64, base: Duration, max: Duration) -> Duration {
+    use rand::Rng;
+
     let exponent = attempts_used.saturating_sub(1).clamp(0, 20) as u32;
     let multiplier = 1u64 << exponent;
     let millis = base.as_millis().saturating_mul(multiplier as u128);
     let capped = millis.min(max.as_millis()) as u64;
-    Duration::from_millis(capped.max(1))
+    let factor = rand::thread_rng().gen_range(JITTER_FLOOR..=1.0_f64);
+    let jittered = (capped as f64 * factor) as u64;
+    let floored = jittered.max(MIN_BACKOFF.as_millis() as u64);
+    let ceiling = (max.as_millis() as u64).max(1);
+    Duration::from_millis(floored.min(ceiling).max(1))
 }
 
 #[cfg(test)]
@@ -256,11 +289,92 @@ mod tests {
 
         assert_eq!(
             store.migrate().await.unwrap(),
-            vec!["0001_init".to_string()]
+            vec!["0001_init".to_string(), "0002_indexes".to_string()]
         );
         // Second run applies nothing: the name is the primary key.
         assert!(store.migrate().await.unwrap().is_empty());
         store.ping().await.unwrap();
         assert!(!store.is_remote());
+    }
+
+    /// The sweep and the filtered list are only cheap because these indexes
+    /// exist, and a typo in the SQL is invisible until a fleet of instances
+    /// starts scanning the whole job table. `EXPLAIN QUERY PLAN` is the cheap
+    /// way to assert the planner has something to use.
+    #[tokio::test]
+    async fn the_new_migration_indexes_the_sweep_and_the_filtered_list() {
+        async fn query_plan(store: &Store, sql: &str) -> String {
+            let mut rows = store.conn().query(sql, ()).await.unwrap();
+            let mut text = String::new();
+            while let Some(row) = rows.next().await.unwrap() {
+                text.push_str(&row.get::<String>(3).unwrap_or_default());
+                text.push('\n');
+            }
+            text
+        }
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = Store::open(&format!("file:{}", dir.path().join("idx.db").display()), "")
+            .await
+            .unwrap();
+        store.migrate().await.unwrap();
+
+        let sweep = query_plan(
+            &store,
+            "EXPLAIN QUERY PLAN SELECT id FROM job \
+             WHERE status = 'sending' AND lease_expires_at < '2026-01-01T00:00:00.000Z'",
+        )
+        .await;
+        assert!(
+            sweep.contains("idx_job_status_lease"),
+            "the lease sweep lost its index:\n{sweep}"
+        );
+        let filtered = query_plan(
+            &store,
+            "EXPLAIN QUERY PLAN SELECT id FROM job \
+             WHERE status = 'failed' ORDER BY created_at DESC LIMIT 20",
+        )
+        .await;
+        assert!(
+            filtered.contains("idx_job_status_created"),
+            "the filtered list lost its index:\n{filtered}"
+        );
+    }
+
+    /// Jitter must shrink the delay, never stretch it past the ceiling, and
+    /// never drop below the 1s floor (a sub-second backoff is a spin loop
+    /// dressed as a retry).
+    #[test]
+    fn backoff_jitter_stays_inside_its_bounds() {
+        let base = Duration::from_secs(5);
+        let max = Duration::from_secs(60);
+        for _ in 0..500 {
+            // Attempt 1: 5s × [0.8, 1.0] = 4s…5s.
+            let first = backoff_delay(1, base, max);
+            assert!(
+                first >= Duration::from_secs(4) && first <= Duration::from_secs(5),
+                "first retry out of range: {first:?}"
+            );
+            // Attempt 4 would be 40s exponentially; jitter keeps it in 32s…40s.
+            let fourth = backoff_delay(4, base, max);
+            assert!(
+                fourth >= Duration::from_secs(32) && fourth <= Duration::from_secs(40),
+                "fourth retry out of range: {fourth:?}"
+            );
+            // Saturated attempts stay under the 60s ceiling.
+            let saturated = backoff_delay(12, base, max);
+            assert!(
+                saturated >= Duration::from_secs(48) && saturated <= max,
+                "saturated retry out of range: {saturated:?}"
+            );
+        }
+        // The floor: a 1ms base would otherwise retry in a tight loop.
+        assert!(backoff_delay(1, Duration::from_millis(1), max) >= MIN_BACKOFF);
+        // ...but an explicit ceiling below the floor wins, so a test config with
+        // `backoff_max = 10ms` still retries in milliseconds.
+        assert_eq!(
+            backoff_delay(1, Duration::from_millis(1), Duration::from_millis(10)),
+            Duration::from_millis(10)
+        );
     }
 }
