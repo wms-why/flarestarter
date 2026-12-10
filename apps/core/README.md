@@ -49,7 +49,7 @@ Local development:
 
 ```bash
 cd apps/core/flarestarter-core
-cp config.dev.toml.example config.dev.toml   # then set [http] hmac_secrets
+cp config.dev.example.toml config.dev.toml     # then set [http] hmac_secrets
 chmod 600 config.dev.toml                    # CORE_ENV=dev is the default
 cargo run -p flarestarter-core          # 127.0.0.1:8080, file:./data/core.db
 ```

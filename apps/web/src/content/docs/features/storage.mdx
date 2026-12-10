@@ -37,12 +37,11 @@ title: "Storage (R2)"
 </Callout>
 
 ```bash
-wrangler r2 bucket create flarestarter-files            # 默认(top-level)
-wrangler r2 bucket create flarestarter-files-staging    # staging 环境
+wrangler r2 bucket create flarestarter-files            # 默认(top-level,本地/开发)
 wrangler r2 bucket create flarestarter-files-prod       # production 环境
 ```
 
-绑定名已在 `wrangler.jsonc` 里接好(top-level + 每个命名环境),无需改动。
+绑定名已在 `wrangler.jsonc` 里接好(top-level 本地 + `env.production`),无需改动。
 
 ## 扩展
 

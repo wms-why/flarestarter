@@ -6,8 +6,8 @@
  *   cp apps/web/wrangler.example.jsonc apps/web/wrangler.jsonc   (from the repo root)
  *
  * Placeholders to replace in `wrangler.jsonc` after creating your resources:
- *   - env.{staging,production}.d1_databases[].database_id  (wrangler d1 create ...)
- *   - env.{staging,production}.kv_namespaces[].id          (wrangler kv namespace create CACHE --env ...)
+ *   - env.production.d1_databases[].database_id  (wrangler d1 create ...)
+ *   - env.production.kv_namespaces[].id          (wrangler kv namespace create CACHE --env production)
  *   - optionally add env.production.routes for a custom domain
  * Keep this example file in sync when you add new bindings/vars.
  *
@@ -155,47 +155,18 @@
 	 * entry on the VPS). Without the binding, the client falls back to a plain
 	 * `fetch()` against RUST_CORE_BASE_URL, which is how local dev works.
 	 *
-	 * Uncomment and set the tunnel id to enable it. Named environments do NOT
-	 * inherit this block; repeat it inside env.staging / env.production.
+	 * Uncomment and set the tunnel id to enable it. The production environment
+	 * does NOT inherit this block; repeat it inside env.production.
 	 */
 	// "vpc_networks": [
 	// 	{ "binding": "RUST_CORE", "tunnel_id": "<tunnel-uuid>", "remote": true }
 	// ],
 	/**
-	 * Named Environments (staging / production)
+	 * Named Environments (production only)
 	 * Note: Named environments do NOT inherit top-level bindings in wrangler,
 	 * so each env repeats its own binding declarations.
 	 */
 	"env": {
-		"staging": {
-			"name": "flarestarter-staging",
-			"triggers": {
-				"crons": [
-					"0 3 * * *"
-				]
-			},
-			"d1_databases": [
-				{
-					"binding": "DB",
-					"database_name": "flarestarter-db-staging",
-					"database_id": "00000000-0000-0000-0000-000000000000",
-					"migrations_dir": "drizzle"
-				}
-			],
-			// 部署前先建桶：`wrangler r2 bucket create flarestarter-files-staging`。
-			"r2_buckets": [
-				{
-					"binding": "BUCKET",
-					"bucket_name": "flarestarter-files-staging"
-				}
-			],
-			"kv_namespaces": [
-				{
-					"binding": "CACHE",
-					"id": "00000000000000000000000000000000"
-				}
-			]
-		},
 		"production": {
 			"name": "flarestarter-production",
 			"triggers": {

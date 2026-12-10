@@ -26,9 +26,10 @@ title: "可观测性:分析与错误上报"
 已经覆盖了「流量 + 体验指标」这一层,两者可以并存。
 
 - **怎么开**:GA4 后台 → 管理 → 数据流 → **Web** → 复制「衡量 ID」(形如 `G-XXXXXXXXXX`)。
-- **在哪配**:**构建期**变量,不是运行时 env。写进 `.env`(本地,参考
-  [`.env.example`](https://github.com/flarestarter/flarestarter/blob/main/apps/web/.env.example))或 CI 的
-  环境变量(生产),**不要**写进 `.dev.vars` / `wrangler secret`——Cloudflare 的 var 要等 worker
+- **在哪配**:**构建期**变量,不是运行时 env。写进 `.env.dev`(本地) / `.env.prod`(生产构建)
+  (模板:[`.env.dev.example`](https://github.com/flarestarter/flarestarter/blob/main/apps/web/.env.dev.example)、
+  [`.env.prod.example`](https://github.com/flarestarter/flarestarter/blob/main/apps/web/.env.prod.example))或在 shell 里
+  导出这些变量(生产),**不要**写进 `.dev.vars` / `wrangler secret`——Cloudflare 的 var 要等 worker
   跑起来才存在,那时产物早已定型,「没配就不集成」就落空了。
 - **没配会怎样**:**打包不集成**。构建脚本(`vite.config.ts`)把 GA 加载器换成空实现,GA 代码
   根本不会进入模块图——产物里搜不到 `googletagmanager`,浏览器也不会向 Google 发一个请求;

@@ -14,7 +14,6 @@
     "e2e": "playwright test",
     "typecheck": "fumadocs-mdx && tsc --noEmit",
     "postinstall": "fumadocs-mdx",
-    "deploy:staging": "CLOUDFLARE_ENV=staging pnpm build && wrangler deploy",
     "deploy:prod": "CLOUDFLARE_ENV=production pnpm build && wrangler deploy",
     "cf-typegen": "wrangler types",
     "lint": "eslint .",
@@ -22,7 +21,6 @@
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply $(node scripts/db-name.mjs) --local",
-    "db:migrate:staging": "wrangler d1 migrations apply $(node scripts/db-name.mjs --env staging) --env staging --remote",
     "db:migrate:prod": "wrangler d1 migrations apply $(node scripts/db-name.mjs --env production) --env production --remote",
     "db:seed:local": "wrangler d1 execute $(node scripts/db-name.mjs) --local --file=./scripts/seed.sql",
     "db:reset:local": "rm -rf .wrangler/state/v3/d1 && pnpm db:migrate:local && pnpm db:seed:local"

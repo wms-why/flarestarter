@@ -6,6 +6,8 @@ title: "Rust 内核（Turso + R2）"
 
 本篇是**交互契约**：两边的字段、头、错误码、开关与失败方式。部署步骤见 `apps/core/flarestarter-core/deploy/README.md`。
 
+> **部署约定：本地编译、只上传二进制。** 在你自己机器上 `cargo build --release`（架构/libc 不同就 cross-compile），`scp` 产物后 `systemctl restart`。VPS 只跑，不编译——线上装工具链会把每次部署变成一段停机窗口里的编译，还多一份编译器依赖面。
+
 ## 拓扑：没有公网入口
 
 ```text
@@ -146,7 +148,7 @@ binding 是**结构化探测**的（有可调用的 `fetch` 就当 binding），
 ```bash
 # 1. 起 core（默认 127.0.0.1:8080 + file:./data/core.db）
 cd apps/core/flarestarter-core
-cp config.dev.toml.example config.dev.toml   # 填 [http] hmac_secrets
+cp config.dev.example.toml config.dev.toml   # 填 [http] hmac_secrets
 chmod 600 config.dev.toml                    # CORE_ENV 默认就是 dev
 cd ../.. && pnpm dev:core
 
@@ -174,7 +176,7 @@ core 只认 **一个文件**，文件名由 `CORE_ENV` 决定（默认 `dev`）�
 | `production` | `config.prod.toml` |
 | — | `--config <path>` / `CORE_CONFIG` 覆盖整个查找 |
 
-查找顺序是工作目录 → `/etc/flarestarter-core`，两个模板都在 crate 里：`config.dev.toml.example`（本地 libSQL 文件、没有 `[r2]`）和 `config.prod.toml.example`（远程 Turso + R2 + JSON 日志）。**两个环境的文件从不共用名字、密钥或数据库**，所以一句误敲的 `cargo run` 落不到生产库上。systemd unit 里写的是 `Environment=CORE_ENV=production`。
+查找顺序是工作目录 → `/etc/flarestarter-core`。入库的模板只有 `config.dev.example.toml`（本地 libSQL 文件，`[r2]` 以注释形式给出完整键集）；生产把它的键集复制成 `config.prod.toml`，换成远程 Turso + R2 + JSON 日志。**两个环境的文件从不共用名字、密钥或数据库**，所以一句误敲的 `cargo run` 落不到生产库上。systemd unit 里写的是 `Environment=CORE_ENV=production`。
 
 `CORE_ENV` 会被拼进文件名，所以只接受 `[A-Za-z0-9_-]`；带 `/` 或 `..` 直接报错而不是"清洗" —— 静默改写才是把 dev 进程指到生产库的方式。
 

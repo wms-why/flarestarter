@@ -2,7 +2,7 @@
  * Test helpers for auth integration tests.
  *
  * Provides:
- * - applyAuthSchema: creates all auth + feedback tables in test D1
+ * - applyAuthSchema: creates all auth tables in test D1
  * - createTestAuth: betterAuth instance that captures sent emails (no real SMTP)
  */
 import { betterAuth } from 'better-auth'
@@ -27,18 +27,6 @@ const TEST_AUTH_ENV = {
 // ---------------------------------------------------------------------------
 export async function applyAuthSchema(db: D1Database): Promise<void> {
   const stmts = [
-    // feedback (with FK to user, cascade delete)
-    `CREATE TABLE IF NOT EXISTS "feedback" (
-      "id" TEXT PRIMARY KEY NOT NULL,
-      "user_id" TEXT NOT NULL,
-      "title" TEXT NOT NULL,
-      "body" TEXT NOT NULL DEFAULT '',
-      "status" TEXT NOT NULL DEFAULT 'open',
-      "admin_note" TEXT,
-      "created_at" INTEGER NOT NULL,
-      "updated_at" INTEGER NOT NULL,
-      FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE CASCADE
-    )`,
     // user (includes admin plugin columns: role, banned, ban_reason, ban_expires)
     `CREATE TABLE IF NOT EXISTS "user" (
       "id" TEXT PRIMARY KEY NOT NULL,

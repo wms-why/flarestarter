@@ -338,17 +338,13 @@ fn resolve_path(explicit: Option<&Path>) -> Result<PathBuf> {
         }
     }
 
-    // Point at the template that matches the environment asked for: `dev` is
-    // the local shape, anything else wants the host shape with Turso and R2.
-    let template = if environment == DEFAULT_ENV {
-        "config.dev.toml.example"
-    } else {
-        "config.prod.toml.example"
-    };
+    // Point at the committed template (`config.dev.example.toml`): it documents
+    // every key, `[r2]` included, so any environment — `dev` or `production` —
+    // starts as a copy of it with different values.
     bail!(
         "no config file found for CORE_ENV={environment}: pass --config <path>, set \
          CORE_CONFIG, or create one of {}\n\
-         `cp {template} config.{environment}.toml` is the shortest start.",
+         `cp config.dev.example.toml config.{environment}.toml` is the shortest start.",
         candidates.join(", ")
     )
 }

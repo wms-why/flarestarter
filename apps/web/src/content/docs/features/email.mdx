@@ -88,7 +88,7 @@ Flowmails SDK 直接抛类型化错误(`FlowmailsError` 及其子类),我们的 
 
 - **加一个服务商**:在 `src/features/email/provider.ts` 的 `EMAIL_PROVIDERS` / `EMAIL_API_KEY_VAR`
   加一个 id → 在 `email.server.ts` 的 `createTransport` 里接上 → 同步 `env-validate.ts` 的 schema
-  和 `.dev.vars.example`。
+  和 `.dev.vars`。
 - **改文案**:编辑 `src/features/i18n/dictionaries/en.ts` 和 `zh.ts` 的 `email` 段
   (两个字典结构必须一致)。
 - **加一种邮件**:在 `SendEmailInput['template']` 加类型 → 在两个字典 `email` 段加对应

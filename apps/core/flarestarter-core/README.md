@@ -22,7 +22,7 @@ Worker ──VPC binding──► Cloudflare Tunnel ──► cloudflared (VPS) 
 
 | | |
 | --- | --- |
-| Configuration | [`config.toml.example`](config.toml.example) — one file, no env vars but `CORE_CONFIG` / `RUST_LOG` |
+| Configuration | [`config.dev.example.toml`](config.dev.example.toml) — one file per environment (`config.dev.toml` / `config.prod.toml`), no env vars but `CORE_CONFIG` / `RUST_LOG` |
 | Wire contract | `/docs/platform/rust-core` in the app (both halves, field by field) |
 | Deployment | [`deploy/README.md`](deploy/README.md) — systemd, tunnel, VPC binding, rotation |
 

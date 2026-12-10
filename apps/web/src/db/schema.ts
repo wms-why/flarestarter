@@ -3,6 +3,4 @@
 export * from '@/features/auth/auth.schema'
 export * from '@/features/billing/billing.schema'
 export * from '@/features/credits/credits.schema'
-export * from './tables/waitlist'
 export * from '@/features/sponsor/sponsor.schema'
-export * from '@/features/feedback/feedback.schema'

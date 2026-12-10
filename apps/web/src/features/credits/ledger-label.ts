@@ -5,7 +5,7 @@
  * reachable from every billing surface (`classifyPurchase`, `resolveCreditPack`,
  * `monthlyGrantFor`), and `i18n.routes.node.test.ts` derives each route's required copy
  * slices from the i18n keys in its import graph. Keeping the key table next to the pure
- * purchase logic made the pricing / checkout / feedback pages look like they render
+ * purchase logic made the pricing / checkout pages look like they render
  * credits copy. Only the two surfaces that actually show a ledger import this.
  *
  * Still pure (no env, no React, no DB) so it stays node-testable.

@@ -5,9 +5,9 @@ import { APP_GITHUB_URL, APP_NAME, HIDE_URL, normalizeRepoUrl } from '@/lib/bran
  * 品牌配置在**未配置**时的行为契约。
  *
  * 为什么这些断言看起来像在测常量：vitest 的 node pool 不跑 vite 的 `define`、也不加载
- * `.env`（实测：自定义 `import.meta.env` 键在这里全是 `undefined`），所以这一层真正被测到
- * 的就是**兜底值**——而兜底值必须与改造前的模板行为逐字一致，否则同一份代码在 CI
- * （无 `.env`）和开发者本机（有 `.env`）会跑出不同结果。
+ * `.env.dev` / `.env.prod`（实测：自定义 `import.meta.env` 键在这里全是 `undefined`），所以这一层真正被测到
+ * 的就是**兜底值**——而兜底值必须与改造前的模板行为逐字一致，否则同一份代码在没配
+ * `.env.dev` / `.env.prod` 的机器和开发者本机会跑出不同结果。
  */
 describe('brand: 未配置时的兜底', () => {
   test('APP_NAME 回落到模板名，绝不渲染出 undefined', () => {

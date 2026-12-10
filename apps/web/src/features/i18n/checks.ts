@@ -134,7 +134,7 @@ export function sameAsBase(base: Entry[], other: Entry[], allow: readonly string
     .map((e) => `${e.key} = ${JSON.stringify(e.value)}`)
 }
 
-/** 把品牌名写成字面量的条目（约定是用 `{app}`，改名时只动 .env）。 */
+/** 把品牌名写成字面量的条目（约定是用 `{app}`，改名时只动 `.env.dev` / `.env.prod`）。 */
 export function literalBrand(entries: Entry[], brand: string): string[] {
   if (!brand) return []
   return entries

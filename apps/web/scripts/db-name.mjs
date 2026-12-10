@@ -2,16 +2,15 @@
  * `db:*` 脚本的库名解析器。
  *
  * 为什么不让脚本里直接写库名：下游 fork 后会把 `flarestarter-db*` 换成本产品的
- * 名字，如果库名散落在 5 条 npm script 里（还要拼 `-staging` / `-prod` 后缀），
+ * 名字，如果库名散落在 5 条 npm script 里（还要拼 `-prod` 后缀），
  * 每次同步上游都会冲突，而且改漏一条就会默默迁移错库。
  *
  * 为什么不用 `npm_package_config_db_name` 插值：npm 的 script 变量在 Windows 上
- * 行为不稳，而且目标库名还取决于 `--env`（本地 / staging / production 是三个不同的
+ * 行为不稳，而且目标库名还取决于 `--env`（本地 / production 是两个不同的
  * D1 库）。所以改为从 `wrangler.jsonc` 读**实际**配置的库名——那才是唯一真源。
  *
  * 用法（被 package.json 的 db:* 脚本调用）：
  *   node scripts/db-name.mjs                       → 本地库名（顶层 d1_databases）
- *   node scripts/db-name.mjs --env staging         → env.staging 的库名
  *   node scripts/db-name.mjs --env production      → env.production 的库名
  *
  * 回退顺序：wrangler.jsonc → package.json 的 `config.dbName` → `flarestarter-db`。
@@ -26,7 +25,7 @@ const DEFAULT_DB_NAME = 'flarestarter-db'
  * 取出某个顶层键后面那个 `{ ... }` 块的文本（含嵌套）。
  *
  * 用一个花括号深度扫描，而不是正则：env 块里嵌着 d1_databases / r2_buckets 数组，
- * 正则匹配不到配对的右括号，早期版本因此把 staging 误读成了 production 的库名。
+ * 正则匹配不到配对的右括号，早期版本因此把 `env` 里靠前的环境误读成了 production 的库名。
  */
 function objectBlockAfter(text, startAt) {
   const open = text.indexOf('{', startAt)

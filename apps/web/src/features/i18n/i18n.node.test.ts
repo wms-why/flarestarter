@@ -18,7 +18,6 @@ import { zh } from './dictionaries/zh'
 import { dictionaries } from './dictionaries'
 import { locales, lookup } from './locale'
 import { APP_NAME } from '@/lib/brand'
-import { FEEDBACK_STATUSES } from '@/features/feedback/feedback.shared'
 import { sponsorConfig } from '@/features/sponsor/sponsor.config'
 import { planTiers } from '@/features/billing/plans'
 import { creditPacks } from '@/features/credits/credit-packs'
@@ -126,22 +125,16 @@ test('顶层 namespace 与切片归属一致', () => {
     'email',
     'errors',
     'features',
-    'feedback',
     'legal',
     'marketing',
     'rust',
     'seo',
     'sponsor',
     'storage',
-    'waitlist',
   ])
 })
 
 test('动态 key 的取值域都有对应文案（新增状态不会渲染成 key）', () => {
-  // feedback.status.{status}
-  for (const s of FEEDBACK_STATUSES) {
-    expect(lookup(en, `feedback.status.${s}`), `feedback.status.${s}`).toBeTruthy()
-  }
   // sponsor.tiers.{nameKey}.{name,perks}
   const enKeys = new Set(enEntries.map((e) => e.key))
   for (const period of Object.values(sponsorConfig.tiers)) {

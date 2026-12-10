@@ -1,7 +1,7 @@
 import type { AdminSponsorRow } from './sponsor.server'
 
 function cell(v: string): string {
-  // Neutralize spreadsheet formula prefixes (CSV injection) — see waitlist/csv.ts.
+  // Neutralize spreadsheet formula prefixes (CSV injection).
   const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
   return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }

@@ -17,7 +17,8 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
-  forbidOnly: !!process.env.CI,
+  // 仓库没有 CI：`.only` 留在文件里时本地直接报错，避免误以为全量通过。
+  forbidOnly: true,
   retries: 0,
   workers: 1,
   reporter: [['list']],
@@ -30,7 +31,7 @@ export default defineConfig({
   webServer: {
     command: 'pnpm db:migrate:local && pnpm db:seed:local && pnpm dev',
     url: 'http://localhost:3000/',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: true,
     timeout: 120_000,
   },
 })

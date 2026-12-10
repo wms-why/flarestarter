@@ -26,7 +26,7 @@ title: "国际化（i18n）与 SEO"
 3. 组件里 `const { t } = useTranslation()`，然后 `t('billing.xxx')`。
    - `t()` 的参数是**字面量联合** `TranslationKey`：拼错 = 编译错误。
    - 占位符写 `{name}`，两种语言的占位符必须一致（测试会查）。
-   - 品牌名写 `{app}`，不要写字面量（`translate()` 会按 `.env` 的 `APP_NAME` 全局替换）。
+   - 品牌名写 `{app}`，不要写字面量（`translate()` 会按 `.env.dev` / `.env.prod` 的 `APP_NAME` 全局替换）。
 4. 数组类文案（`string[]`，如赞助档位权益）**不能**用 `t()`，用 `useDict()` 读：
    `dict.sponsor.tiers.backer.perks`。
 5. 占位符是**类型的一部分**：`t()` 的尾参由 key 的模板推出——``'Choose {name}'`` 要求
@@ -110,4 +110,4 @@ title: "国际化（i18n）与 SEO"
 
 ## Lighthouse（手动验收）
 
-落地页 SEO / Core Web Vitals 用 Chrome Lighthouse 手动验收（CI 不自动跑）。view-source 应见服务端渲染好的 HTML + `rel="canonical"` + hreflang。
+落地页 SEO / Core Web Vitals 用 Chrome Lighthouse 手动验收（手动验收,仓库无 CI）。view-source 应见服务端渲染好的 HTML + `rel="canonical"` + hreflang。

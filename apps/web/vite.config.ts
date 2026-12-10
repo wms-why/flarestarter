@@ -10,31 +10,40 @@ import tailwindcss from '@tailwindcss/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
 
 import { GA_CONNECT_HOSTS, GA_SCRIPT_HOSTS } from './src/features/analytics/csp-hosts'
+import { envModeFor } from './src/lib/env-file'
 
+/**
+ * 配置文件名按环境固定：`.env.dev` / `.env.prod`（映射与门禁见 `src/lib/env-file.ts`）。
+ *
+ * Vite 的 `loadEnv(mode, dir, prefix)` 用 mode 拼文件名（`.env.[mode]`），所以先把
+ * Vite 的 mode 归一成这两个后缀：`vite dev`(development) → `dev`，其余
+ * （`vite build` 的 production、以及任何自定义 build mode）→ `prod`。
+ * 只有这两份文件被读，`.env` / `.env.local` / `.env.production` 都不参与。
+ */
 /**
  * Google Analytics 4 measurement id — a BUILD-time value.
  *
- * It is read from the shell/CI environment or a `.env` file (Vite convention),
- * never from `.dev.vars`: a Cloudflare var only exists once the worker is
- * running, which is too late to keep the analytics loader out of the bundle.
+ * It is read from the shell environment or `.env.dev` / `.env.prod`, never
+ * from `.dev.vars`: a Cloudflare var only exists once the worker is running,
+ * which is too late to keep the analytics loader out of the bundle.
  *
  * The id is inlined as a literal, so an empty value is dead code the bundler
  * removes — an unconfigured build ships no GA code at all (see
  * `src/features/analytics/`).
  */
 function gaMeasurementId(mode: string): string {
-  const env = loadEnv(mode, process.cwd(), 'GA_')
+  const env = loadEnv(envModeFor(mode), process.cwd(), 'GA_')
   return (env.GA_MEASUREMENT_ID ?? '').trim()
 }
 
 /**
  * 品牌值 —— 同样是 BUILD-time 值，见 `src/lib/brand.ts` 的说明。
  *
- * 缺省回落到模板自己的名字，保证「没配过 `.env`」的构建行为与改造前完全一致。
- * 这就是下游 fork 后唯一要改的配置面：4 个环境变量。
+ * 缺省回落到模板自己的名字，保证「没配过 `.env.dev` / `.env.prod`」的构建行为与
+ * 改造前完全一致。这就是下游 fork 后唯一要改的配置面：4 个环境变量。
  */
 function brandValue(mode: string) {
-  const env = loadEnv(mode, process.cwd(), 'APP_')
+  const env = loadEnv(envModeFor(mode), process.cwd(), 'APP_')
   const read = (key: string, fallback: string) => (env[key] ?? '').trim() || fallback
   return {
     appName: read('APP_NAME', 'FlareStarter'),

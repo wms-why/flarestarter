@@ -1,12 +1,12 @@
 import { test, expect, beforeAll } from 'vitest'
 import { env } from 'cloudflare:test'
 import { createDb } from '@/db/client'
-import { feedback } from '@/features/feedback/feedback.schema'
+import { creditLedger } from '@/features/credits/credits.schema'
 import { scopeFromUser, ownedBy, withOwner } from '@/db/scope'
 
 beforeAll(async () => {
   await env.DB.prepare(
-    "CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', admin_note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS credit_ledger (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, delta INTEGER NOT NULL, balance_after INTEGER NOT NULL, kind TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE, ref TEXT, note TEXT, created_at INTEGER NOT NULL)",
   ).run()
 })
 
@@ -15,19 +15,20 @@ test('B 读不到 A 的数据（归属缝隔离）', async () => {
   const a = scopeFromUser('user-a')
   const b = scopeFromUser('user-b')
 
-  await db.insert(feedback).values(
+  await db.insert(creditLedger).values(
     withOwner(a, {
-      id: 'a-feedback-1',
-      title: 'A only',
-      body: '',
+      id: 'a-ledger-1',
+      delta: 10,
+      balanceAfter: 10,
+      kind: 'adjust',
+      idempotencyKey: 'scope-test:a-ledger-1',
       createdAt: new Date(),
-      updatedAt: new Date(),
     }),
   )
 
-  const seenByA = await db.select().from(feedback).where(ownedBy(feedback, a))
-  const seenByB = await db.select().from(feedback).where(ownedBy(feedback, b))
+  const seenByA = await db.select().from(creditLedger).where(ownedBy(creditLedger, a))
+  const seenByB = await db.select().from(creditLedger).where(ownedBy(creditLedger, b))
 
-  expect(seenByA.map((n) => n.id)).toContain('a-feedback-1')
+  expect(seenByA.map((n) => n.id)).toContain('a-ledger-1')
   expect(seenByB).toHaveLength(0)
 })

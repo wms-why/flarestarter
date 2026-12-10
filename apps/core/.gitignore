@@ -1,7 +1,7 @@
 /target
 # Per-environment configuration: holds the shared secret, the Turso token and
-# the R2 credentials. `config.<env>.toml.example` files are the committed
+# the R2 credentials. `config.<env>.example.toml` files are the committed
 # templates; the real `config.dev.toml` / `config.prod.toml` never are.
 /flarestarter-core/config.*.toml
-!/flarestarter-core/config.*.toml.example
+!/flarestarter-core/config.*.example.toml
 /flarestarter-core/data

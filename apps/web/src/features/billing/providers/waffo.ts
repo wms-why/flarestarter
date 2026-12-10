@@ -27,7 +27,7 @@ export interface WaffoEnv {
   WAFFO_MERCHANT_ID: string
   /** PEM, either literal newlines or `\n`-escaped for single-line env vars. */
   WAFFO_PRIVATE_KEY?: string
-  /** CI-friendly alternative to `WAFFO_PRIVATE_KEY`. */
+  /** Env-friendly alternative to `WAFFO_PRIVATE_KEY` (survives env-file round trips). */
   WAFFO_PRIVATE_KEY_BASE64?: string
   WAFFO_WEBHOOK_PUBLIC_KEY: string
   /** `prod` selects the production signature key. Anything else is test. */
@@ -44,7 +44,7 @@ export function base64ToUtf8(b64: string): string {
 
 /**
  * Resolve the PEM private key from whichever env var carries it. `*_BASE64`
- * wins when both are set — it survives copy-paste through shells and CI secret
+ * wins when both are set — it survives copy-paste through shells and secret
  * stores that mangle literal newlines.
  */
 export function resolvePrivateKey(env: WaffoEnv): string {

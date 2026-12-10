@@ -16,7 +16,6 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as Char123LocaleChar125RouteRouteImport } from './routes/{-$locale}/route'
 import { Route as AdminSponsorsDotcsvRouteImport } from './routes/admin/sponsors[.]csv'
-import { Route as AdminWaitlistDotcsvRouteImport } from './routes/admin/waitlist[.]csv'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as DocsMdSplatRouteImport } from './routes/docs-md/$'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
@@ -28,7 +27,6 @@ import { Route as Char123LocaleChar125PricingRouteImport } from './routes/{-$loc
 import { Route as Char123LocaleChar125PrivacyRouteImport } from './routes/{-$locale}/privacy'
 import { Route as Char123LocaleChar125SponsorRouteImport } from './routes/{-$locale}/sponsor'
 import { Route as Char123LocaleChar125TermsRouteImport } from './routes/{-$locale}/terms'
-import { Route as Char123LocaleChar125WaitlistRouteImport } from './routes/{-$locale}/waitlist'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAvatarsSplatRouteImport } from './routes/api/avatars/$'
 import { Route as ApiWebhooksCreemRouteImport } from './routes/api/webhooks/creem'
@@ -43,15 +41,12 @@ import { Route as Char123LocaleChar125authResetPasswordRouteImport } from './rou
 import { Route as Char123LocaleChar125authVerifyEmailRouteImport } from './routes/{-$locale}/(auth)/verify-email'
 import { Route as Char123LocaleChar125AdminIndexRouteImport } from './routes/{-$locale}/admin/index'
 import { Route as Char123LocaleChar125AdminCreditsRouteImport } from './routes/{-$locale}/admin/credits'
-import { Route as Char123LocaleChar125AdminFeedbackRouteImport } from './routes/{-$locale}/admin/feedback'
 import { Route as Char123LocaleChar125AdminRustRouteImport } from './routes/{-$locale}/admin/rust'
 import { Route as Char123LocaleChar125AdminSponsorsRouteImport } from './routes/{-$locale}/admin/sponsors'
 import { Route as Char123LocaleChar125AdminUsersRouteImport } from './routes/{-$locale}/admin/users'
-import { Route as Char123LocaleChar125AdminWaitlistRouteImport } from './routes/{-$locale}/admin/waitlist'
 import { Route as Char123LocaleChar125AppIndexRouteImport } from './routes/{-$locale}/app/index'
 import { Route as Char123LocaleChar125AppAccountRouteImport } from './routes/{-$locale}/app/account'
 import { Route as Char123LocaleChar125AppCreditsRouteImport } from './routes/{-$locale}/app/credits'
-import { Route as Char123LocaleChar125AppFeedbackRouteImport } from './routes/{-$locale}/app/feedback'
 import { Route as Char123LocaleChar125AppProRouteImport } from './routes/{-$locale}/app/pro'
 
 const LlmsFullDottxtRoute = LlmsFullDottxtRouteImport.update({
@@ -88,11 +83,6 @@ const Char123LocaleChar125RouteRoute =
 const AdminSponsorsDotcsvRoute = AdminSponsorsDotcsvRouteImport.update({
   id: '/admin/sponsors.csv',
   path: '/admin/sponsors.csv',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminWaitlistDotcsvRoute = AdminWaitlistDotcsvRouteImport.update({
-  id: '/admin/waitlist.csv',
-  path: '/admin/waitlist.csv',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSearchRoute = ApiSearchRouteImport.update({
@@ -156,12 +146,6 @@ const Char123LocaleChar125TermsRoute =
   Char123LocaleChar125TermsRouteImport.update({
     id: '/terms',
     path: '/terms',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
-  } as any)
-const Char123LocaleChar125WaitlistRoute =
-  Char123LocaleChar125WaitlistRouteImport.update({
-    id: '/waitlist',
-    path: '/waitlist',
     getParentRoute: () => Char123LocaleChar125RouteRoute,
   } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -241,12 +225,6 @@ const Char123LocaleChar125AdminCreditsRoute =
     path: '/credits',
     getParentRoute: () => Char123LocaleChar125AdminRouteRoute,
   } as any)
-const Char123LocaleChar125AdminFeedbackRoute =
-  Char123LocaleChar125AdminFeedbackRouteImport.update({
-    id: '/feedback',
-    path: '/feedback',
-    getParentRoute: () => Char123LocaleChar125AdminRouteRoute,
-  } as any)
 const Char123LocaleChar125AdminRustRoute =
   Char123LocaleChar125AdminRustRouteImport.update({
     id: '/rust',
@@ -263,12 +241,6 @@ const Char123LocaleChar125AdminUsersRoute =
   Char123LocaleChar125AdminUsersRouteImport.update({
     id: '/users',
     path: '/users',
-    getParentRoute: () => Char123LocaleChar125AdminRouteRoute,
-  } as any)
-const Char123LocaleChar125AdminWaitlistRoute =
-  Char123LocaleChar125AdminWaitlistRouteImport.update({
-    id: '/waitlist',
-    path: '/waitlist',
     getParentRoute: () => Char123LocaleChar125AdminRouteRoute,
   } as any)
 const Char123LocaleChar125AppIndexRoute =
@@ -289,12 +261,6 @@ const Char123LocaleChar125AppCreditsRoute =
     path: '/app/credits',
     getParentRoute: () => Char123LocaleChar125RouteRoute,
   } as any)
-const Char123LocaleChar125AppFeedbackRoute =
-  Char123LocaleChar125AppFeedbackRouteImport.update({
-    id: '/app/feedback',
-    path: '/app/feedback',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
-  } as any)
 const Char123LocaleChar125AppProRoute =
   Char123LocaleChar125AppProRouteImport.update({
     id: '/app/pro',
@@ -311,7 +277,6 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/{-$locale}/admin': typeof Char123LocaleChar125AdminRouteRouteWithChildren
   '/admin/sponsors.csv': typeof AdminSponsorsDotcsvRoute
-  '/admin/waitlist.csv': typeof AdminWaitlistDotcsvRoute
   '/api/search': typeof ApiSearchRoute
   '/docs-md/$': typeof DocsMdSplatRoute
   '/docs/$': typeof DocsSplatRoute
@@ -321,7 +286,6 @@ export interface FileRoutesByFullPath {
   '/{-$locale}/privacy': typeof Char123LocaleChar125PrivacyRoute
   '/{-$locale}/sponsor': typeof Char123LocaleChar125SponsorRoute
   '/{-$locale}/terms': typeof Char123LocaleChar125TermsRoute
-  '/{-$locale}/waitlist': typeof Char123LocaleChar125WaitlistRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatars/$': typeof ApiAvatarsSplatRoute
@@ -336,14 +300,11 @@ export interface FileRoutesByFullPath {
   '/{-$locale}/reset-password': typeof Char123LocaleChar125authResetPasswordRoute
   '/{-$locale}/verify-email': typeof Char123LocaleChar125authVerifyEmailRoute
   '/{-$locale}/admin/credits': typeof Char123LocaleChar125AdminCreditsRoute
-  '/{-$locale}/admin/feedback': typeof Char123LocaleChar125AdminFeedbackRoute
   '/{-$locale}/admin/rust': typeof Char123LocaleChar125AdminRustRoute
   '/{-$locale}/admin/sponsors': typeof Char123LocaleChar125AdminSponsorsRoute
   '/{-$locale}/admin/users': typeof Char123LocaleChar125AdminUsersRoute
-  '/{-$locale}/admin/waitlist': typeof Char123LocaleChar125AdminWaitlistRoute
   '/{-$locale}/app/account': typeof Char123LocaleChar125AppAccountRoute
   '/{-$locale}/app/credits': typeof Char123LocaleChar125AppCreditsRoute
-  '/{-$locale}/app/feedback': typeof Char123LocaleChar125AppFeedbackRoute
   '/{-$locale}/app/pro': typeof Char123LocaleChar125AppProRoute
   '/{-$locale}/admin/': typeof Char123LocaleChar125AdminIndexRoute
   '/{-$locale}/app/': typeof Char123LocaleChar125AppIndexRoute
@@ -355,7 +316,6 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/sponsors.csv': typeof AdminSponsorsDotcsvRoute
-  '/admin/waitlist.csv': typeof AdminWaitlistDotcsvRoute
   '/api/search': typeof ApiSearchRoute
   '/docs-md/$': typeof DocsMdSplatRoute
   '/docs/$': typeof DocsSplatRoute
@@ -365,7 +325,6 @@ export interface FileRoutesByTo {
   '/{-$locale}/privacy': typeof Char123LocaleChar125PrivacyRoute
   '/{-$locale}/sponsor': typeof Char123LocaleChar125SponsorRoute
   '/{-$locale}/terms': typeof Char123LocaleChar125TermsRoute
-  '/{-$locale}/waitlist': typeof Char123LocaleChar125WaitlistRoute
   '/{-$locale}': typeof Char123LocaleChar125IndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatars/$': typeof ApiAvatarsSplatRoute
@@ -380,14 +339,11 @@ export interface FileRoutesByTo {
   '/{-$locale}/reset-password': typeof Char123LocaleChar125authResetPasswordRoute
   '/{-$locale}/verify-email': typeof Char123LocaleChar125authVerifyEmailRoute
   '/{-$locale}/admin/credits': typeof Char123LocaleChar125AdminCreditsRoute
-  '/{-$locale}/admin/feedback': typeof Char123LocaleChar125AdminFeedbackRoute
   '/{-$locale}/admin/rust': typeof Char123LocaleChar125AdminRustRoute
   '/{-$locale}/admin/sponsors': typeof Char123LocaleChar125AdminSponsorsRoute
   '/{-$locale}/admin/users': typeof Char123LocaleChar125AdminUsersRoute
-  '/{-$locale}/admin/waitlist': typeof Char123LocaleChar125AdminWaitlistRoute
   '/{-$locale}/app/account': typeof Char123LocaleChar125AppAccountRoute
   '/{-$locale}/app/credits': typeof Char123LocaleChar125AppCreditsRoute
-  '/{-$locale}/app/feedback': typeof Char123LocaleChar125AppFeedbackRoute
   '/{-$locale}/app/pro': typeof Char123LocaleChar125AppProRoute
   '/{-$locale}/admin': typeof Char123LocaleChar125AdminIndexRoute
   '/{-$locale}/app': typeof Char123LocaleChar125AppIndexRoute
@@ -402,7 +358,6 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/{-$locale}/admin': typeof Char123LocaleChar125AdminRouteRouteWithChildren
   '/admin/sponsors.csv': typeof AdminSponsorsDotcsvRoute
-  '/admin/waitlist.csv': typeof AdminWaitlistDotcsvRoute
   '/api/search': typeof ApiSearchRoute
   '/docs-md/$': typeof DocsMdSplatRoute
   '/docs/$': typeof DocsSplatRoute
@@ -412,7 +367,6 @@ export interface FileRoutesById {
   '/{-$locale}/privacy': typeof Char123LocaleChar125PrivacyRoute
   '/{-$locale}/sponsor': typeof Char123LocaleChar125SponsorRoute
   '/{-$locale}/terms': typeof Char123LocaleChar125TermsRoute
-  '/{-$locale}/waitlist': typeof Char123LocaleChar125WaitlistRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatars/$': typeof ApiAvatarsSplatRoute
@@ -427,14 +381,11 @@ export interface FileRoutesById {
   '/{-$locale}/(auth)/reset-password': typeof Char123LocaleChar125authResetPasswordRoute
   '/{-$locale}/(auth)/verify-email': typeof Char123LocaleChar125authVerifyEmailRoute
   '/{-$locale}/admin/credits': typeof Char123LocaleChar125AdminCreditsRoute
-  '/{-$locale}/admin/feedback': typeof Char123LocaleChar125AdminFeedbackRoute
   '/{-$locale}/admin/rust': typeof Char123LocaleChar125AdminRustRoute
   '/{-$locale}/admin/sponsors': typeof Char123LocaleChar125AdminSponsorsRoute
   '/{-$locale}/admin/users': typeof Char123LocaleChar125AdminUsersRoute
-  '/{-$locale}/admin/waitlist': typeof Char123LocaleChar125AdminWaitlistRoute
   '/{-$locale}/app/account': typeof Char123LocaleChar125AppAccountRoute
   '/{-$locale}/app/credits': typeof Char123LocaleChar125AppCreditsRoute
-  '/{-$locale}/app/feedback': typeof Char123LocaleChar125AppFeedbackRoute
   '/{-$locale}/app/pro': typeof Char123LocaleChar125AppProRoute
   '/{-$locale}/admin/': typeof Char123LocaleChar125AdminIndexRoute
   '/{-$locale}/app/': typeof Char123LocaleChar125AppIndexRoute
@@ -450,7 +401,6 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/{-$locale}/admin'
     | '/admin/sponsors.csv'
-    | '/admin/waitlist.csv'
     | '/api/search'
     | '/docs-md/$'
     | '/docs/$'
@@ -460,7 +410,6 @@ export interface FileRouteTypes {
     | '/{-$locale}/privacy'
     | '/{-$locale}/sponsor'
     | '/{-$locale}/terms'
-    | '/{-$locale}/waitlist'
     | '/{-$locale}/'
     | '/api/auth/$'
     | '/api/avatars/$'
@@ -475,14 +424,11 @@ export interface FileRouteTypes {
     | '/{-$locale}/reset-password'
     | '/{-$locale}/verify-email'
     | '/{-$locale}/admin/credits'
-    | '/{-$locale}/admin/feedback'
     | '/{-$locale}/admin/rust'
     | '/{-$locale}/admin/sponsors'
     | '/{-$locale}/admin/users'
-    | '/{-$locale}/admin/waitlist'
     | '/{-$locale}/app/account'
     | '/{-$locale}/app/credits'
-    | '/{-$locale}/app/feedback'
     | '/{-$locale}/app/pro'
     | '/{-$locale}/admin/'
     | '/{-$locale}/app/'
@@ -494,7 +440,6 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/sponsors.csv'
-    | '/admin/waitlist.csv'
     | '/api/search'
     | '/docs-md/$'
     | '/docs/$'
@@ -504,7 +449,6 @@ export interface FileRouteTypes {
     | '/{-$locale}/privacy'
     | '/{-$locale}/sponsor'
     | '/{-$locale}/terms'
-    | '/{-$locale}/waitlist'
     | '/{-$locale}'
     | '/api/auth/$'
     | '/api/avatars/$'
@@ -519,14 +463,11 @@ export interface FileRouteTypes {
     | '/{-$locale}/reset-password'
     | '/{-$locale}/verify-email'
     | '/{-$locale}/admin/credits'
-    | '/{-$locale}/admin/feedback'
     | '/{-$locale}/admin/rust'
     | '/{-$locale}/admin/sponsors'
     | '/{-$locale}/admin/users'
-    | '/{-$locale}/admin/waitlist'
     | '/{-$locale}/app/account'
     | '/{-$locale}/app/credits'
-    | '/{-$locale}/app/feedback'
     | '/{-$locale}/app/pro'
     | '/{-$locale}/admin'
     | '/{-$locale}/app'
@@ -540,7 +481,6 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/{-$locale}/admin'
     | '/admin/sponsors.csv'
-    | '/admin/waitlist.csv'
     | '/api/search'
     | '/docs-md/$'
     | '/docs/$'
@@ -550,7 +490,6 @@ export interface FileRouteTypes {
     | '/{-$locale}/privacy'
     | '/{-$locale}/sponsor'
     | '/{-$locale}/terms'
-    | '/{-$locale}/waitlist'
     | '/{-$locale}/'
     | '/api/auth/$'
     | '/api/avatars/$'
@@ -565,14 +504,11 @@ export interface FileRouteTypes {
     | '/{-$locale}/(auth)/reset-password'
     | '/{-$locale}/(auth)/verify-email'
     | '/{-$locale}/admin/credits'
-    | '/{-$locale}/admin/feedback'
     | '/{-$locale}/admin/rust'
     | '/{-$locale}/admin/sponsors'
     | '/{-$locale}/admin/users'
-    | '/{-$locale}/admin/waitlist'
     | '/{-$locale}/app/account'
     | '/{-$locale}/app/credits'
-    | '/{-$locale}/app/feedback'
     | '/{-$locale}/app/pro'
     | '/{-$locale}/admin/'
     | '/{-$locale}/app/'
@@ -586,7 +522,6 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   AdminSponsorsDotcsvRoute: typeof AdminSponsorsDotcsvRoute
-  AdminWaitlistDotcsvRoute: typeof AdminWaitlistDotcsvRoute
   ApiSearchRoute: typeof ApiSearchRoute
   DocsMdSplatRoute: typeof DocsMdSplatRoute
   DocsSplatRoute: typeof DocsSplatRoute
@@ -648,13 +583,6 @@ declare module '@tanstack/react-router' {
       path: '/admin/sponsors.csv'
       fullPath: '/admin/sponsors.csv'
       preLoaderRoute: typeof AdminSponsorsDotcsvRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin/waitlist.csv': {
-      id: '/admin/waitlist.csv'
-      path: '/admin/waitlist.csv'
-      fullPath: '/admin/waitlist.csv'
-      preLoaderRoute: typeof AdminWaitlistDotcsvRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/search': {
@@ -732,13 +660,6 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/{-$locale}/terms'
       preLoaderRoute: typeof Char123LocaleChar125TermsRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
-    }
-    '/{-$locale}/waitlist': {
-      id: '/{-$locale}/waitlist'
-      path: '/waitlist'
-      fullPath: '/{-$locale}/waitlist'
-      preLoaderRoute: typeof Char123LocaleChar125WaitlistRouteImport
       parentRoute: typeof Char123LocaleChar125RouteRoute
     }
     '/api/auth/$': {
@@ -839,13 +760,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LocaleChar125AdminCreditsRouteImport
       parentRoute: typeof Char123LocaleChar125AdminRouteRoute
     }
-    '/{-$locale}/admin/feedback': {
-      id: '/{-$locale}/admin/feedback'
-      path: '/feedback'
-      fullPath: '/{-$locale}/admin/feedback'
-      preLoaderRoute: typeof Char123LocaleChar125AdminFeedbackRouteImport
-      parentRoute: typeof Char123LocaleChar125AdminRouteRoute
-    }
     '/{-$locale}/admin/rust': {
       id: '/{-$locale}/admin/rust'
       path: '/rust'
@@ -865,13 +779,6 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/{-$locale}/admin/users'
       preLoaderRoute: typeof Char123LocaleChar125AdminUsersRouteImport
-      parentRoute: typeof Char123LocaleChar125AdminRouteRoute
-    }
-    '/{-$locale}/admin/waitlist': {
-      id: '/{-$locale}/admin/waitlist'
-      path: '/waitlist'
-      fullPath: '/{-$locale}/admin/waitlist'
-      preLoaderRoute: typeof Char123LocaleChar125AdminWaitlistRouteImport
       parentRoute: typeof Char123LocaleChar125AdminRouteRoute
     }
     '/{-$locale}/app/': {
@@ -895,13 +802,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LocaleChar125AppCreditsRouteImport
       parentRoute: typeof Char123LocaleChar125RouteRoute
     }
-    '/{-$locale}/app/feedback': {
-      id: '/{-$locale}/app/feedback'
-      path: '/app/feedback'
-      fullPath: '/{-$locale}/app/feedback'
-      preLoaderRoute: typeof Char123LocaleChar125AppFeedbackRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
-    }
     '/{-$locale}/app/pro': {
       id: '/{-$locale}/app/pro'
       path: '/app/pro'
@@ -914,11 +814,9 @@ declare module '@tanstack/react-router' {
 
 interface Char123LocaleChar125AdminRouteRouteChildren {
   Char123LocaleChar125AdminCreditsRoute: typeof Char123LocaleChar125AdminCreditsRoute
-  Char123LocaleChar125AdminFeedbackRoute: typeof Char123LocaleChar125AdminFeedbackRoute
   Char123LocaleChar125AdminRustRoute: typeof Char123LocaleChar125AdminRustRoute
   Char123LocaleChar125AdminSponsorsRoute: typeof Char123LocaleChar125AdminSponsorsRoute
   Char123LocaleChar125AdminUsersRoute: typeof Char123LocaleChar125AdminUsersRoute
-  Char123LocaleChar125AdminWaitlistRoute: typeof Char123LocaleChar125AdminWaitlistRoute
   Char123LocaleChar125AdminIndexRoute: typeof Char123LocaleChar125AdminIndexRoute
 }
 
@@ -926,14 +824,10 @@ const Char123LocaleChar125AdminRouteRouteChildren: Char123LocaleChar125AdminRout
   {
     Char123LocaleChar125AdminCreditsRoute:
       Char123LocaleChar125AdminCreditsRoute,
-    Char123LocaleChar125AdminFeedbackRoute:
-      Char123LocaleChar125AdminFeedbackRoute,
     Char123LocaleChar125AdminRustRoute: Char123LocaleChar125AdminRustRoute,
     Char123LocaleChar125AdminSponsorsRoute:
       Char123LocaleChar125AdminSponsorsRoute,
     Char123LocaleChar125AdminUsersRoute: Char123LocaleChar125AdminUsersRoute,
-    Char123LocaleChar125AdminWaitlistRoute:
-      Char123LocaleChar125AdminWaitlistRoute,
     Char123LocaleChar125AdminIndexRoute: Char123LocaleChar125AdminIndexRoute,
   }
 
@@ -950,7 +844,6 @@ interface Char123LocaleChar125RouteRouteChildren {
   Char123LocaleChar125PrivacyRoute: typeof Char123LocaleChar125PrivacyRoute
   Char123LocaleChar125SponsorRoute: typeof Char123LocaleChar125SponsorRoute
   Char123LocaleChar125TermsRoute: typeof Char123LocaleChar125TermsRoute
-  Char123LocaleChar125WaitlistRoute: typeof Char123LocaleChar125WaitlistRoute
   Char123LocaleChar125IndexRoute: typeof Char123LocaleChar125IndexRoute
   Char123LocaleChar125authForgotPasswordRoute: typeof Char123LocaleChar125authForgotPasswordRoute
   Char123LocaleChar125authLoginRoute: typeof Char123LocaleChar125authLoginRoute
@@ -959,7 +852,6 @@ interface Char123LocaleChar125RouteRouteChildren {
   Char123LocaleChar125authVerifyEmailRoute: typeof Char123LocaleChar125authVerifyEmailRoute
   Char123LocaleChar125AppAccountRoute: typeof Char123LocaleChar125AppAccountRoute
   Char123LocaleChar125AppCreditsRoute: typeof Char123LocaleChar125AppCreditsRoute
-  Char123LocaleChar125AppFeedbackRoute: typeof Char123LocaleChar125AppFeedbackRoute
   Char123LocaleChar125AppProRoute: typeof Char123LocaleChar125AppProRoute
   Char123LocaleChar125AppIndexRoute: typeof Char123LocaleChar125AppIndexRoute
 }
@@ -974,7 +866,6 @@ const Char123LocaleChar125RouteRouteChildren: Char123LocaleChar125RouteRouteChil
     Char123LocaleChar125PrivacyRoute: Char123LocaleChar125PrivacyRoute,
     Char123LocaleChar125SponsorRoute: Char123LocaleChar125SponsorRoute,
     Char123LocaleChar125TermsRoute: Char123LocaleChar125TermsRoute,
-    Char123LocaleChar125WaitlistRoute: Char123LocaleChar125WaitlistRoute,
     Char123LocaleChar125IndexRoute: Char123LocaleChar125IndexRoute,
     Char123LocaleChar125authForgotPasswordRoute:
       Char123LocaleChar125authForgotPasswordRoute,
@@ -987,7 +878,6 @@ const Char123LocaleChar125RouteRouteChildren: Char123LocaleChar125RouteRouteChil
       Char123LocaleChar125authVerifyEmailRoute,
     Char123LocaleChar125AppAccountRoute: Char123LocaleChar125AppAccountRoute,
     Char123LocaleChar125AppCreditsRoute: Char123LocaleChar125AppCreditsRoute,
-    Char123LocaleChar125AppFeedbackRoute: Char123LocaleChar125AppFeedbackRoute,
     Char123LocaleChar125AppProRoute: Char123LocaleChar125AppProRoute,
     Char123LocaleChar125AppIndexRoute: Char123LocaleChar125AppIndexRoute,
   }
@@ -1005,7 +895,6 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   AdminSponsorsDotcsvRoute: AdminSponsorsDotcsvRoute,
-  AdminWaitlistDotcsvRoute: AdminWaitlistDotcsvRoute,
   ApiSearchRoute: ApiSearchRoute,
   DocsMdSplatRoute: DocsMdSplatRoute,
   DocsSplatRoute: DocsSplatRoute,

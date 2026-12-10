@@ -141,6 +141,13 @@
       "when": 1792837315096,
       "tag": "0019_previous_scalphunter",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796628513061,
+      "tag": "0020_clammy_sheva_callister",
+      "breakpoints": true
     }
   ]
 }

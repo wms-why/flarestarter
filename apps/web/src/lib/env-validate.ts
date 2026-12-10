@@ -45,7 +45,6 @@ const envSchema = z
     BETTER_AUTH_URL: z.url({ error: 'BETTER_AUTH_URL must be a valid absolute URL' }),
 
     RESEND_API_KEY: optional,
-    RESEND_AUDIENCE_ID: optional,
     // 邮件服务商：flowmails。
     EMAIL_PROVIDER: optional,
     EMAIL_FLOWMAILS_APIKEY: optional,
@@ -356,7 +355,7 @@ export async function assertEnvOnce(): Promise<void> {
   const { configuredProviders } = await import('@/features/billing/plans')
   const { errors, warnings } = validateEnv(raw, { configuredProviders: configuredProviders() })
   for (const w of warnings) console.warn(`[env] ${w}`)
-  // Deployed build (staging/prod) without a mail provider key: email verification is
+  // Deployed build (production) without a mail provider key: email verification is
   // turned off (auth.server.ts `requireEmailVerification`) and password-reset links
   // can't be delivered — an account-ownership gap. We degrade per the "missing
   // key → feature off" convention, but never silently on a real deployment.

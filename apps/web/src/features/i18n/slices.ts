@@ -48,10 +48,6 @@ export const copyLoaders = {
     en: () => import('@/features/sponsor/i18n/en').then((m) => m.en),
     zh: () => import('@/features/sponsor/i18n/zh').then((m) => m.zh),
   },
-  feedback: {
-    en: () => import('@/features/feedback/i18n/en').then((m) => m.en),
-    zh: () => import('@/features/feedback/i18n/zh').then((m) => m.zh),
-  },
 } as const
 
 export type CopyId = keyof typeof copyLoaders

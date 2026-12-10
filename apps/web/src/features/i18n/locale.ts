@@ -51,7 +51,7 @@ type Params = Record<string, string | number | undefined>
  *
  * 为什么放在 translate() 而不是每个调用点：品牌名出现在几十条文案里，
  * 每条都记得传 `{ app: APP_NAME }` 是不可维护的，漏一条就渲染出字面的
- * `{app}`。放在这里，下游改 `.env` 一处，全站生效。
+ * `{app}`。放在这里，下游改 `.env.dev` / `.env.prod` 一处，全站生效。
  */
 const GLOBAL_PARAMS: Params = { app: APP_NAME }
 

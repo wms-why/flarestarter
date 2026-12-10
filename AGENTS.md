@@ -25,7 +25,11 @@ pnpm workspace monorepo（`pnpm-workspace.yaml` → `apps/*`、`packages/*`）�
 
 ## Conventions
 
-- **Env:** 从 `@/lib/env` 读（它 re-export `cloudflare:workers`）。**禁止 `process.env`。** server-only 模块里**惰性**读（`const { env } = await import('@/lib/env')`），让纯核心保持 node 可测。构建期值（如 `GA_MEASUREMENT_ID`）是另一回事：由 Vite `define` 内联，读 `.env` / CI env，永不从 worker env 读。
+- **Env 文件按环境分两份，名字固定，不许再增加第三种。**
+  - **TanStack 全站（本仓 `apps/web`）：** `.env.dev`（开发，`vite dev` 读）与 `.env.prod`（生产，`vite build` 读）。模板入库（`.env.dev.example` / `.env.prod.example`），真实值 git-ignored。`vite.config.ts` 的 `envModeFor()`（定义在 `src/lib/env-file.ts`，门禁 `env-file.node.test.ts`）把 mode 归一成 `dev` / `prod` 再 `loadEnv`，所以 `.env` / `.env.local` / `.env.production` 一律**不生效**——写了也没用。
+  - **Rust（本仓 `apps/core`）：** `config.dev.toml` / `config.prod.toml`，按 `CORE_ENV` 选（默认 `dev`），规则见 `apps/core/AGENTS.md`。
+  - 运行时密钥是另一层，不跟着改名：Worker 用 `.dev.vars`（本地）/ `wrangler secret put`（生产）；Rust 用配置文件里的 `hmac_secrets`，两者永不合并。
+- **Env:** 从 `@/lib/env` 读（它 re-export `cloudflare:workers`）。**禁止 `process.env`。** server-only 模块里**惰性**读（`const { env } = await import('@/lib/env')`），让纯核心保持 node 可测。构建期值（如 `GA_MEASUREMENT_ID`）是另一回事：由 Vite `define` 内联，读 `.env.dev` / `.env.prod` / shell env，永不从 worker env 读。
 - **Brand 是配置，不是字面量。** 唯一来源 `src/lib/brand.ts`（`APP_NAME` / `APP_URL` / `APP_GITHUB_URL` / `APP_LEGAL_NAME`），与 `GA_MEASUREMENT_ID` 同样由 `vite.config.ts` 内联。组件、meta、server 模块里都不许写 `'FlareStarter'`；带品牌的文案用 `{app}` 占位符（`translate()` 全局注入）。**读 `APP_GITHUB_URL` 必须判空**——运营隐藏仓库链接时它是 `''`，不判空会渲染出死链 `href=""`。细节见 `src/content/docs/customization/branding.mdx`。
 - **i18n:** 三条硬规则——(1) 文案跟着读它的页面走：`src/features/<feature>/i18n/{en,zh}.ts`，无归属的放 `src/features/i18n/slices/<id>/`，外壳词与**全部 `head()` SEO 文案**在 `src/features/i18n/core/`；路由用 `staticData: { copy: [...] }` 声明（子路由继承祖先）。(2) `t()` 只接受真实 key，**占位符参数由 key 推出类型**（`{name}` 少传/拼错编译不过）；品牌写 `{app}`；数组文案用 `useDict()`；直接 `import` 字典文件会被 ESLint 拦；`en.ts` 加 key 强制 `zh.ts` 补齐。(3) 门禁 `pnpm check`（含 `i18n.*.node.test.ts`）+ `pnpm build && pnpm budget` + `pnpm e2e`。细节见 `src/content/docs/features/i18n.mdx`。
 - **DB:** Drizzle + D1 migrations——`pnpm db:generate` 再 `pnpm db:migrate:local`；新表登记进 `src/db/schema.ts`。
@@ -46,6 +50,7 @@ pnpm workspace monorepo（`pnpm-workspace.yaml` → `apps/*`、`packages/*`）�
 
 - **开关两侧都管。** `RUST_CORE_ENABLED` 默认关闭：`/admin/rust` 关闭时 404、导航隐藏；每个 server fn 先 `assertAdmin()` 再 `assertRustEnabled(env)`，关闭时一个字节都不签出去。规则同 `CREDITS_ENABLED`。
 - **签名契约有两份实现。** `src/features/rust/signature.ts` 与 `apps/core/flarestarter-core/src/auth/signature.rs` 共用同一个测试向量；改规范串必须两边一起改，否则两边一起红。查询串按原样签名，不重新编码。
+- **部署 = 本地编译 + 只上传二进制。** `cargo build --release`（架构/libc 不同就 cross-compile）后 `scp` 产物——**不要**把 VPS 当编译机：主机不装工具链、不留 `target/`，线上编译会把一次部署变成一段停机的编译窗口，还多一份编译器依赖面。命令见 `apps/core/flarestarter-core/deploy/README.md`。
 - **门禁：** `pnpm core:lint`（fmt + clippy -D warnings）与 `pnpm core:test`。
 
 ## Commands
@@ -60,7 +65,7 @@ pnpm core:lint && pnpm core:test
 
 pnpm dev                       # vite dev on :3000
 pnpm db:migrate:local          # 本地应用 D1 migrations
-pnpm deploy:staging            # 或 deploy:prod
+pnpm deploy:prod              # 构建 + 部署生产（手动，无 CI）
 pnpm dev:core                  # 本地跑 Rust core（需 apps/core/flarestarter-core/config.dev.toml）
 pnpm core:secret               # 打印一个新的 RUST_CORE_HMAC_SECRET
 ```
@@ -70,4 +75,4 @@ pnpm core:secret               # 打印一个新的 RUST_CORE_HMAC_SECRET
 本模板下游项目自己的约定放这里（或拆到 `AGENTS.local.md`，用 `@AGENTS.local.md` 引入）。
 上游内容保持原样，下游只在自己的段落里追加——这样同步上游时 `AGENTS.md` 不会每次冲突。
 
-下游的品牌值不要写进本文档，改 `apps/web/.env` 的 `APP_*` 即可（见 [品牌与元数据](apps/web/src/content/docs/customization/branding.mdx)）。
+下游的品牌值不要写进本文档，改 `apps/web/.env.dev`（开发）或 `.env.prod`（生产）的 `APP_*` 即可（见 [品牌与元数据](apps/web/src/content/docs/customization/branding.mdx)）。

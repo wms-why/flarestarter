@@ -58,12 +58,13 @@ pnpm install
 
 ## 3. 配置本地文件
 
-复制两个示例文件,得到你自己的本地配置:
+先把 Wrangler 配置从提交的模板复制出来(运行时变量另说):
 
 ```bash
 cp apps/web/wrangler.example.jsonc apps/web/wrangler.jsonc   # Wrangler 配置(D1/KV 绑定等)
-cp apps/web/.dev.vars.example apps/web/.dev.vars             # 环境变量
 ```
+
+运行时变量写在 `apps/web/.dev.vars`(已 git 忽略):工作区里已有就改它,没有就新建。
 
 <Callout type="info">
 `wrangler.jsonc` 已被 git 忽略(会填入真实资源 id),仓库里提交的是占位模板

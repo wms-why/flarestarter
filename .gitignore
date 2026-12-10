@@ -3,7 +3,12 @@ node_modules
 dist
 dist-ssr
 *.local
+# 构建期配置：一份开发一份生产，真实值永不入库，只保留示例。
+# 见 apps/web/.env.dev.example / .env.prod.example。
 .env
+.env.*
+!.env.dev.example
+!.env.prod.example
 .nitro
 .tanstack
 .wrangler
@@ -14,10 +19,8 @@ todos.json
 
 .dev.vars*
 !.dev.vars.example
-!.env.example
-# 生产/staging 密钥文件（wrangler secret bulk 用），绝不入库
+# 生产密钥文件（wrangler secret bulk 用），绝不入库
 .prod.vars
-.staging.vars
 
 # 本地 Wrangler 配置（含真实 D1/KV id、自定义域名）——不入库；
 # 模板参考见提交的 wrangler.example.jsonc，首次 `cp wrangler.example.jsonc wrangler.jsonc`

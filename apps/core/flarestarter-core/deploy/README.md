@@ -32,22 +32,25 @@ there at all; with `file:./data/core.db` it keeps the libSQL file there.
 
 ## 2. Install the binary
 
-Build on the host (Rust 1.85+) or cross-compile; the binary is static-ish and
-self-contained.
+**Build on your workstation, ship the artifact.** The VPS is a runtime host, not
+a build host: it carries no Rust toolchain and no `target/` cache, so compiling
+there turns every deploy into a multi-minute compile inside the restart window
+and puts a whole compiler (plus its crate downloads) on the machine you are
+keeping minimal. Build locally — cross-compile when the libc differs — then copy
+the one binary.
 
 ```bash
-# On the VPS
-cd /opt/flarestarter/rust && cargo build --release -p flarestarter-core
-install -m 0755 target/release/flarestarter-core /usr/local/bin/flarestarter-core
-flarestarter-core help
+# On your workstation: build, then ship
+cd apps/core
+cargo build --release -p flarestarter-core --target x86_64-unknown-linux-gnu
+scp target/x86_64-unknown-linux-gnu/release/flarestarter-core vps:/usr/local/bin/flarestarter-core
+ssh vps 'chmod 0755 /usr/local/bin/flarestarter-core && flarestarter-core help'
 ```
 
-```bash
-# Or from your workstation, if the VPS has no toolchain:
-ssh vps 'mkdir -p /opt/flarestarter'
-cd apps/core && cargo build --release -p flarestarter-core --target x86_64-unknown-linux-gnu
-scp target/x86_64-unknown-linux-gnu/release/flarestarter-core vps:/usr/local/bin/
-```
+Drop `--target` when your machine is the same OS/arch as the host. Building on
+the host is the **exception** (no way to get a matching toolchain locally): then
+build in a checkout that is *only* a build directory (never `cargo run` in
+production, and never point a host-side build at `config.prod.toml`).
 
 ## 3. Configure
 
@@ -56,15 +59,17 @@ there is no shared `config.toml` between environments.
 
 ```bash
 flarestarter-core gen-secret          # the shared secret, 64 hex chars
+# Only `config.dev.example.toml` is committed; it documents every key, `[r2]`
+# included. Production is that key set with remote values.
 install -m 0640 -o root -g flarestarter \
-  apps/core/flarestarter-core/config.prod.toml.example \
+  apps/core/flarestarter-core/config.dev.example.toml \
   /etc/flarestarter-core/config.prod.toml
 $EDITOR /etc/flarestarter-core/config.prod.toml
 ```
 
-Fill in at least `[turso]` (cloud URL + token) and `[http] hmac_secrets`.
-`[r2]` is optional: without it the object routes answer `501` and only the queue
-works.
+Fill in at least `[turso]` (cloud URL + token) and `[http] hmac_secrets`, then
+uncomment `[r2]` for object routes (optional: without it they answer `501` and
+only the queue works).
 
 Then apply the schema once, as the service user:
 
@@ -156,8 +161,8 @@ the tunnel → *Configure* / the URL in the browser):
 ],
 ```
 
-Named environments (`env.staging`, `env.production`) do **not** inherit it;
-repeat the block in each one you deploy.
+The production environment (`env.production`) does **not** inherit it; repeat the
+block there before deploying.
 
 The alternative is a tunnel ingress rule plus a service token:
 
@@ -208,8 +213,8 @@ everything else looks fine. `timedatectl set-ntp true`.
 ## 9. Upgrades and rotation
 
 ```bash
-# Upgrade: build, replace, restart. Migrations run at startup.
-install -m 0755 target/release/flarestarter-core /usr/local/bin/flarestarter-core
+# Upgrade: build locally, scp the artifact, replace, restart. Migrations run at startup.
+install -m 0755 flarestarter-core /usr/local/bin/flarestarter-core   # on the host
 systemctl restart flarestarter-core
 ```
 

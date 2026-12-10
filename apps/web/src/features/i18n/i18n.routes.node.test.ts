@@ -18,13 +18,12 @@ const LOCALE_ROOT = path.join(ROOT, 'src/routes/{-$locale}')
 const SLICE_NAMESPACES: Record<CopyId, readonly string[]> = {
   home: ['marketing', 'features', 'agent'],
   account: ['app', 'storage'],
-  misc: ['waitlist', 'legal', 'changelog'],
+  misc: ['legal', 'changelog'],
   auth: ['auth'],
   billing: ['billing'],
   credits: ['credits'],
   admin: ['admin', 'rust'],
   sponsor: ['sponsor'],
-  feedback: ['feedback'],
 }
 
 const CORE_NAMESPACES = new Set(['common', 'chrome', 'errors', 'seo'])

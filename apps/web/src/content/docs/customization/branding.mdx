@@ -4,12 +4,12 @@ title: "品牌与元数据"
 
 把「FlareStarter」这个名字、标题、社交预览图和 logo 换成你自己的产品。
 
-> **fork 后你要改哪:** 品牌名/域名/仓库链接在 `.env` 的 4 个 `APP_*` 变量;
+> **fork 后你要改哪:** 品牌名/域名/仓库链接在 `.env.dev`(开发)/ `.env.prod`(生产)的 4 个 `APP_*` 变量;
 > OG 预览图和 logo 在 `public/`;各页 canonical/OG 的 origin 由 `BETTER_AUTH_URL` 决定。
 
 ## 站名
 
-**改 `.env` 里的 `APP_NAME` 就够了**,不需要动任何组件或字典:
+**改 `.env.dev` / `.env.prod` 里的 `APP_NAME` 就够了**,不需要动任何组件或字典:
 
 ```dotenv
 APP_NAME=FinalImg
@@ -35,7 +35,7 @@ APP_LEGAL_NAME=FinalImg Inc
 
 <Callout type="info">
 这些变量是**构建期**的:改完要重新 `pnpm build`(部署流程会重建),不是重启 worker 就生效。
-请写在 `.env` 或 CI 环境变量里,不要写进 `.dev.vars`。
+请写在 `.env.dev`(开发)/ `.env.prod`(生产)或在 shell 里导出,不要写进 `.dev.vars`。
 </Callout>
 
 ## 仓库链接
@@ -81,8 +81,8 @@ canonical / `og:url` 的 origin 优先取 `APP_URL`;`APP_URL` 还是模板的
 
 下游 fork 后资源名也要换。这几处不用改代码:
 
-- **worker 名**:CI 里设仓库 Variable `CF_WORKER_NAME`(默认 `flarestarter`),
-  `*-staging` / `*-production` 由 `.github/scripts/gen-wrangler.mjs` 拼。
+- **worker 名**:在 `wrangler.jsonc` 里改——顶层 `name`(本地)与
+  `env.production.name`(线上,默认 `flarestarter-production`)。模板里没有 staging 环境。
 - **D1 库名**:`package.json` 的 `db:*` 脚本通过 `scripts/db-name.mjs` 从你的
   `wrangler.jsonc` 读实际库名,不用改脚本;`wrangler.jsonc` 里的
   `database_name` 是你 `cp apps/web/wrangler.example.jsonc apps/web/wrangler.jsonc` 之后自己填的。

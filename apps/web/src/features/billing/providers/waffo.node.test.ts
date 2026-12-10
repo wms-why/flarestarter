@@ -32,7 +32,7 @@ describe('resolvePrivateKey', () => {
     expect(resolvePrivateKey({ ...ENV, WAFFO_PRIVATE_KEY: escaped })).toBe(PEM)
   })
 
-  test('prefers the base64 form when both are set — it survives CI secret round-trips', () => {
+  test('prefers the base64 form when both are set — it survives env round-trips', () => {
     const resolved = resolvePrivateKey({ ...ENV, WAFFO_PRIVATE_KEY_BASE64: btoa(PEM) })
     expect(resolved).toBe(PEM)
   })

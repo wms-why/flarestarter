@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, getRouteApi } from '@tanstack/react-router'
-import { Home, Sparkles, Settings, Gauge, Users, Menu, ClipboardList, PanelLeftClose, PanelLeftOpen, Heart, MessageSquare, Coins, Server } from 'lucide-react'
+import { Home, Sparkles, Settings, Gauge, Users, Menu, PanelLeftClose, PanelLeftOpen, Heart, Coins, Server } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
 import { Badge } from '@/components/ui/badge'
 import { ThemeToggle } from '@/features/theme/theme-toggle'
@@ -83,10 +83,6 @@ export function AppShell({
           {label(t('chrome.navProDemo'))}
           {!rail && <Badge variant="pro" className="ml-auto">Pro</Badge>}
         </Link>
-        <Link to="/{-$locale}/app/feedback" activeProps={{}} className={item(active === 'feedback')} title={t('chrome.navFeedback')}>
-          <MessageSquare size={18} className="shrink-0" />
-          {label(t('chrome.navFeedback'))}
-        </Link>
         {creditsEnabled && (
           <Link to="/{-$locale}/app/credits" activeProps={{}} className={item(active === 'credits')} title={t('chrome.navCredits')}>
             <Coins size={18} className="shrink-0" />
@@ -109,17 +105,9 @@ export function AppShell({
               <Users size={18} className="shrink-0" />
               {label(t('chrome.adminUsers'))}
             </Link>
-            <Link to="/{-$locale}/admin/waitlist" activeProps={{}} className={item(active === 'admin-waitlist')} title={t('chrome.adminWaitlist')}>
-              <ClipboardList size={18} className="shrink-0" />
-              {label(t('chrome.adminWaitlist'))}
-            </Link>
             <Link to="/{-$locale}/admin/sponsors" activeProps={{}} className={item(active === 'admin-sponsors')} title={t('chrome.adminSponsors')}>
               <Heart size={18} className="shrink-0" />
               {label(t('chrome.adminSponsors'))}
-            </Link>
-            <Link to="/{-$locale}/admin/feedback" activeProps={{}} className={item(active === 'admin-feedback')} title={t('chrome.adminFeedback')}>
-              <MessageSquare size={18} className="shrink-0" />
-              {label(t('chrome.adminFeedback'))}
             </Link>
             {creditsEnabled && (
               <Link to="/{-$locale}/admin/credits" activeProps={{}} className={item(active === 'admin-credits')} title={t('chrome.adminCredits')}>

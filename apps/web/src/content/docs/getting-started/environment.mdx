@@ -3,7 +3,7 @@ title: 环境变量
 description: 了解 FlareStarter 需要配置哪些环境变量以及它们的用途。
 ---
 
-在 `apps/web/` 下有一个 `.dev.vars.example` 文件。当你进行本地开发时，需要将其复制并重命名为 `apps/web/.dev.vars`。
+本地/运行时的键值写在 `apps/web/.dev.vars`（已 git 忽略，仓库里不提交任何示例副本）；本地开发直接编辑它。
 
 <Callout type="info">
 在 Cloudflare Workers 环境下，生产环境的密钥不是写在文件里的，而是需要使用 `wrangler secret put <KEY>` 命令设置到 Cloudflare 面板中。
@@ -31,7 +31,8 @@ description: 了解 FlareStarter 需要配置哪些环境变量以及它们的�
 目前是品牌配置和 GA:
 
 <Callout type="info">
-这类变量请写在 `apps/web/.env`(本地,参考仓库里的 `apps/web/.env.example`)或 CI 的环境变量里,**不要**写进
+这类变量请写在 `apps/web/.env.dev`(本地开发,参考仓库里的 `apps/web/.env.dev.example`)或
+`apps/web/.env.prod`(生产构建,参考 `.env.prod.example`)、或构建前在 shell 里导出的环境变量里,**不要**写进
 `.dev.vars` / `wrangler secret`——Cloudflare 的 var 要等 worker 跑起来才存在,那时产物早已定型,
 「没配就不集成」就落空了。
 </Callout>

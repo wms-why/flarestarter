@@ -4,7 +4,7 @@ These drive a real Chromium against a running dev server to capture screenshots
 and exercise client-only behaviour (drawers, theme toggle, toasts, sort/paginate
 clicks) that the Vitest suite (`pnpm test`) cannot. They are **not** run by
 `pnpm test` and are **not** required for the gate — they are an on-demand visual
-check, useful in CI or any environment where a browser can launch.
+check, useful on any machine where a browser can launch.
 
 ## Prerequisites
 
@@ -25,7 +25,7 @@ pnpm e2e
 boots `pnpm dev` automatically, then tears it down. Screenshots are written to
 `e2e/screenshots/` (git-ignored).
 
-If a dev server is already running on :3000 it is reused (outside CI).
+If a dev server is already running on :3000 it is reused.
 
 ## What `admin-users.spec.ts` covers
 

@@ -10,8 +10,8 @@
  * Why not a Cloudflare var/secret: those are only visible once the worker is
  * running, i.e. long after the bundle was built. A measurement id is public
  * anyway (it ships in the page source), so a build-time value is the right
- * home for it. Read it from the shell/CI env or a `.env` file — NOT from
- * `.dev.vars`.
+ * home for it. Read it from the shell env or `.env.dev` / `.env.prod` — NOT
+ * from `.dev.vars`.
  *
  * Lives in `lib/` as a dependency-free leaf so both the client component
  * (`features/analytics/`) and the server-side CSP builder can read it

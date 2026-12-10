@@ -22,11 +22,25 @@ workspace is one release unit, outside Cloudflare Workers. It lives under `apps/
   `CORE_CONFIG` override the lookup. The names are what keep a stray `cargo run`
   off the production database, so never add a shared `config.toml` fallback in
   new code — the legacy name is accepted only so older deployments keep booting.
-- **Both templates live in the crate** (`config.dev.toml.example`,
-  `config.prod.toml.example`) and both must stay runnable: adding a required key
-  means editing both.
+- **One template is committed: `config.dev.example.toml`.** It documents every
+  key, `[r2]` included (commented out). Production copies it to `config.prod.toml`
+  and swaps in remote Turso + R2. The real `config.dev.toml` / `config.prod.toml`
+  are git-ignored (`apps/core/.gitignore`), so a new required key means editing the
+  committed template **and** the ignored file on the host — the template is what
+  the deploy docs copy from.
 - **`CORE_ENV` is a filename fragment.** Only `[A-Za-z0-9_-]`; refuse rather than
   sanitise, because a rewritten value is a process aimed at the wrong database.
+
+## Deployment
+
+- **Build locally, ship the binary — do not make the server a compiler.**
+  `cargo build --release -p flarestarter-core` on your own machine, cross-compile
+  for the host's libc when they differ (`--target x86_64-unknown-linux-gnu`),
+  then `scp` the single artifact. The VPS is a runtime host: it has no toolchain,
+  no `target/` cache and no memory headroom, so building there turns every deploy
+  into a multi-minute compile inside the outage window and adds a compiler plus
+  its dependency downloads to the box you are trying to keep minimal. Steps:
+  [`flarestarter-core/deploy/README.md`](flarestarter-core/deploy/README.md).
 
 ## Commands
 

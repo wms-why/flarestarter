@@ -6,15 +6,13 @@
  *  2. verify email → login → session row exists
  *  3. requireUser / getSession with / without session
  *  4. password reset flow
- *  5. delete account cascades feedback
+ *  5. delete account removes the user row and its sessions / accounts
  *  6. session stable across multiple getSession calls
  */
 import { test, expect, beforeAll } from 'vitest'
 import { env } from 'cloudflare:test'
 import { createDb } from '@/db/client'
-import { feedback } from '@/features/feedback/feedback.schema'
-import { scopeFromUser, ownedBy, withOwner } from '@/db/scope'
-import { user as userTable, session as sessionTable } from '@/features/auth/auth.schema'
+import { user as userTable, session as sessionTable, account as accountTable } from '@/features/auth/auth.schema'
 import { eq } from 'drizzle-orm'
 import {
   applyAuthSchema,
@@ -196,9 +194,9 @@ test('4. password reset → sign in with new password', async () => {
 })
 
 // ---------------------------------------------------------------------------
-// Test 5: delete account cascades feedback
+// Test 5: delete account removes the user row and its owned rows
 // ---------------------------------------------------------------------------
-test('5. delete user cascades feedback (FK)', async () => {
+test('5. delete user removes user + sessions + accounts', async () => {
   const db = createDb(env.DB)
   const { auth, sentEmails, email, password } = await registerUser('t5')
 
@@ -211,22 +209,12 @@ test('5. delete user cascades feedback (FK)', async () => {
   // Get the user id
   const userRow = await db.select().from(userTable).where(eq(userTable.email, email))
   const userId = userRow[0].id
-  const scope = scopeFromUser(userId)
 
-  // Insert a feedback item owned by this user
-  await db.insert(feedback).values(
-    withOwner(scope, {
-      id: `feedback-t5-${userId}`,
-      title: 'To be deleted',
-      body: 'cascade test',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    }),
-  )
-
-  // Verify the feedback item is there
-  const feedbackBefore = await db.select().from(feedback).where(ownedBy(feedback, scope))
-  expect(feedbackBefore.length).toBeGreaterThan(0)
+  // Sanity: the sign-up + sign-in left owned rows behind
+  const sessionsBefore = await db.select().from(sessionTable).where(eq(sessionTable.userId, userId))
+  const accountsBefore = await db.select().from(accountTable).where(eq(accountTable.userId, userId))
+  expect(sessionsBefore.length).toBeGreaterThan(0)
+  expect(accountsBefore.length).toBeGreaterThan(0)
 
   // Delete the user (requires session cookie)
   const deleteRes = await auth.api.deleteUser({
@@ -240,9 +228,11 @@ test('5. delete user cascades feedback (FK)', async () => {
   const userAfter = await db.select().from(userTable).where(eq(userTable.email, email))
   expect(userAfter).toHaveLength(0)
 
-  // Feedback must be cascade-deleted (FK cascade)
-  const feedbackAfter = await db.select().from(feedback).where(ownedBy(feedback, scope))
-  expect(feedbackAfter).toHaveLength(0)
+  // Owned rows must be gone too (FK cascade) — no orphans left behind
+  const sessionsAfter = await db.select().from(sessionTable).where(eq(sessionTable.userId, userId))
+  const accountsAfter = await db.select().from(accountTable).where(eq(accountTable.userId, userId))
+  expect(sessionsAfter).toHaveLength(0)
+  expect(accountsAfter).toHaveLength(0)
 })
 
 // ---------------------------------------------------------------------------
