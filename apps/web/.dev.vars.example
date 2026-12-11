@@ -82,6 +82,8 @@ DODO_PAYMENTS_WEBHOOK_KEY=
 
 # ── Admin ────────────────────────────────────────────────────────────────────
 # Comma-separated emails that get the admin role on signup/login.
+# e2e/admin-users.spec.ts 读这里的第一个地址来跑 /admin/users 扫码用例；留空时它只跑
+# 「非管理员拿 404」那条。详见 e2e/README.md。
 ADMIN_EMAILS=
 
 # ── Bot protection (Cloudflare Turnstile) ────────────────────────────────────
