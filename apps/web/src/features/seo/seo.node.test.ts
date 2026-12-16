@@ -21,6 +21,11 @@ test('robots disallows app/admin/api + lists sitemap', () => {
   expect(r).toContain(`Sitemap: ${origin}/sitemap.xml`)
 })
 
+test('robots declares Content-Signal preferences for ai-train, search, ai-input', () => {
+  const r = buildRobots(origin)
+  expect(r).toContain('Content-Signal: ai-train=no, search=yes, ai-input=no')
+})
+
 test('sitemap lists both locales of public pages with hreflang', () => {
   const xml = buildSitemap(origin)
   expect(xml).toContain('<urlset')

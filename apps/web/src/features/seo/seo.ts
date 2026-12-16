@@ -5,6 +5,8 @@ const PUBLIC_PATHS = ['/', '/pricing'] as const
 export function buildRobots(origin: string): string {
   return [
     'User-agent: *',
+    // Content Signals (https://contentsignals.org/): declare AI usage preferences.
+    'Content-Signal: ai-train=no, search=yes, ai-input=no',
     'Allow: /',
     'Disallow: /*/app',
     'Disallow: /app',
