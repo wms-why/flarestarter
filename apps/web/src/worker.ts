@@ -18,12 +18,56 @@ import { createDb } from '@/db/client'
 import { runCleanup } from '@/features/maintenance/cleanup'
 import { runCreditJobs } from '@/features/credits/credits.server'
 import { reportError } from '@/server/error-reporting'
+import { htmlToMarkdown } from '@/lib/html-to-markdown'
+import {
+  appendVaryAccept,
+  markdownResponseHeaders,
+  prefersMarkdown,
+} from '@/lib/markdown-negotiation'
 
 const log = createLogger('cron')
 
 const fetchHandler = (
   entry as { fetch: (request: Request, env: Cloudflare.Env, ctx: ExecutionContext) => Promise<Response> }
 ).fetch
+
+const isHtmlResponse = (response: Response): boolean =>
+  (response.headers.get('content-type') ?? '').toLowerCase().includes('text/html')
+
+/** Fetch the HTML page and return its Markdown variant when it is HTML. */
+async function fetchHtmlAndNegotiate(
+  request: Request,
+  env: Cloudflare.Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const htmlResponse = await fetchHandler(requestHtml(request), env, ctx)
+  if (!isHtmlResponse(htmlResponse)) return htmlResponse
+
+  const markdown = htmlToMarkdown(await htmlResponse.text())
+  return new Response(request.method === 'HEAD' ? null : markdown, {
+    status: htmlResponse.status,
+    statusText: htmlResponse.statusText,
+    headers: markdownResponseHeaders(htmlResponse.headers, markdown),
+  })
+}
+
+/** Normal HTML path; advertises `Vary: Accept` so caches keep both variants. */
+async function fetchHtmlAndMark(
+  request: Request,
+  env: Cloudflare.Env,
+  ctx: ExecutionContext,
+  negotiable: boolean,
+): Promise<Response> {
+  const response = await fetchHandler(request, env, ctx)
+  if (!negotiable || !isHtmlResponse(response)) return response
+  const headers = new Headers(response.headers)
+  appendVaryAccept(headers)
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
 
 /**
  * Validate env once per isolate, before any handler touches a binding.
@@ -34,10 +78,36 @@ const fetchHandler = (
 const assertEnv = () =>
   assertEnvOnce({ configuredProviders: configuredProviders() })
 
+const isNegotiablePage = (request: Request): boolean => {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false
+  const pathname = new URL(request.url).pathname
+  if (pathname === '/api' || pathname.startsWith('/api/')) return false
+  if (pathname.startsWith('/cdn-cgi/')) return false
+  // Static assets and extension routes (llms.txt, robots.txt, sitemap.xml, …)
+  // are not HTML pages and should pass through unchanged.
+  const lastSegment = pathname.split('/').pop() ?? ''
+  return !lastSegment.includes('.')
+}
+
+/** Same request with an HTML Accept header, so the framework renders the page. */
+const requestHtml = (request: Request): Request => {
+  const headers = new Headers(request.headers)
+  headers.set('accept', 'text/html')
+  return new Request(request, { headers })
+}
+
 const handler = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext): Promise<Response> {
     await assertEnv()
-    const response = await fetchHandler(request, env, ctx)
+
+    // Content negotiation: `Accept: text/markdown` gets a Markdown variant of
+    // the HTML page. The framework SSR handler rejects non-HTML Accept headers
+    // with 406, so render as HTML internally and convert the response.
+    const negotiable = isNegotiablePage(request)
+    const wantsMarkdown = negotiable && prefersMarkdown(request.headers.get('Accept'))
+    const response = wantsMarkdown
+      ? await fetchHtmlAndNegotiate(request, env, ctx)
+      : await fetchHtmlAndMark(request, env, ctx, negotiable)
     return withSecurityHeaders(response)
   },
 
