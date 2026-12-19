@@ -9,7 +9,7 @@ import type { DB } from '@/db/client'
  */
 export const RATE_LIMIT_STALE_MS = 24 * 60 * 60 * 1000
 
-/** Webhook 幂等标记的保留期。Stripe 重投窗口最长约 3 天，30 天留足十倍边距；
+/** Webhook 幂等标记的保留期。厂商重投窗口最长约 3 天，30 天留足十倍边距；
  *  过期后重复投递已不可能，标记只是死重量。 */
 export const WEBHOOK_EVENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 

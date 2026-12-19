@@ -1,7 +1,7 @@
 import { useTranslation } from '@/features/i18n/provider'
 
 // Universal proper nouns — recognizable to the dev audience; intentionally text, not logos.
-const STACK = ['Cloudflare Workers', 'TanStack Start', 'Stripe', 'better-auth', 'Drizzle', 'Tailwind'] as const
+const STACK = ['Cloudflare Workers', 'TanStack Start', 'Dodo Payments', 'better-auth', 'Drizzle', 'Tailwind'] as const
 
 export function TechStrip() {
   const { t } = useTranslation()

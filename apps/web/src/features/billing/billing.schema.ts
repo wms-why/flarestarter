@@ -4,14 +4,14 @@ import { user } from '@/features/auth/auth.schema'
 export const subscription = sqliteTable('subscription', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull().unique().references(() => user.id, { onDelete: 'cascade' }),
-  // Which vendor owns this row: 'stripe' | 'waffo' | 'creem' | 'paypal' | 'dodo'.
+  // Which vendor owns this row: 'waffo' | 'creem' | 'paypal' | 'dodo'.
   // Decides portal vs in-app cancel, and gates inbound webhooks — an event from
   // a vendor that does not own the row is ignored (see applyDomainEvent).
-  provider: text('provider').notNull().default('stripe'),
+  provider: text('provider').notNull(),
   // Nullable because PayPal exposes no stable customer id we can pre-create.
   customerId: text('customer_id'),
-  // Vendor-side subscription identifier (Stripe sub_… / Waffo orderId /
-  // Creem subscription id / PayPal I-… / Dodo sub_…). What cancelSubscription receives.
+  // Vendor-side subscription identifier (Waffo orderId / Creem subscription id /
+  // PayPal I-… / Dodo sub_…). What cancelSubscription receives.
   subscriptionId: text('subscription_id'),
   status: text('status').notNull().default('none'),
   // 'free' | 'pro' | 'enterprise'. Text rather than an enum so plans.config.ts can gain
@@ -23,8 +23,8 @@ export const subscription = sqliteTable('subscription', {
   currentPeriodEnd: integer('current_period_end'),            // epoch ms
   cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
   lifetime: integer('lifetime', { mode: 'boolean' }).notNull().default(false),
-  // The payment reference for a one-time purchase: Stripe payment_intent id,
-  // Waffo orderId, Creem checkout id, PayPal capture id. Refunds are matched
+  // The payment reference for a one-time purchase: Waffo orderId, Creem
+  // checkout id, PayPal capture id, Dodo payment id. Refunds are matched
   // exactly against this so an unrelated refund on the same account cannot
   // revoke a grant it has nothing to do with.
   lifetimePaymentRef: text('lifetime_payment_ref'),
@@ -34,7 +34,7 @@ export const subscription = sqliteTable('subscription', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 }, (t) => [
-  index('subscription_customer_id_idx').on(t.customerId), // 每个 Stripe webhook 都按 customerId 查行——热路径
+  index('subscription_customer_id_idx').on(t.customerId), // 每次 Dodo webhook 都按 customerId 查行——热路径
 ])
 
 export const processedWebhookEvents = sqliteTable('processed_webhook_events', {

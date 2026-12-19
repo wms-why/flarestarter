@@ -4,10 +4,9 @@ import { portal } from '@/features/billing/actions'
 
 /**
  * In-product nudge shown across the signed-in app when a renewal charge failed.
- * Stripe owns the retry emails (Smart Retries / Revenue Recovery — see
- * docs/billing.md); this banner is the one thing Stripe can't do: an in-app
- * signal. Visibility is driven by `entitlement.paymentFailed`, which the billing
- * webhook sets on `invoice.payment_failed` and clears on recovery.
+ * This banner is the in-app signal. Visibility is driven by
+ * `entitlement.paymentFailed`, which the billing webhook sets on
+ * `payment.failed` and clears on recovery.
  */
 export function PaymentFailedBanner({ show }: { show: boolean }) {
   const { t } = useTranslation()
@@ -15,7 +14,7 @@ export function PaymentFailedBanner({ show }: { show: boolean }) {
 
   async function update() {
     const res = await portal()
-    window.location.href = res.url // Stripe Customer Portal → update card
+    window.location.href = res.url // Customer Portal → update card
   }
 
   return (

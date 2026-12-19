@@ -21,7 +21,6 @@ import { createCreemProvider } from './creem'
 import { createDodoProvider } from './dodo'
 import { isSubscriptionPlanId } from './paypal'
 import { createPaypalProvider } from './paypal'
-import { createStripeProvider } from './stripe'
 import { createWaffoProvider } from './waffo'
 
 const log = createLogger('billing:providers')
@@ -29,8 +28,6 @@ const log = createLogger('billing:providers')
 /** The env surface every factory reads. Kept structural so tests can pass a stub. */
 export interface BillingEnv {
   BILLING_PROVIDERS?: string
-  STRIPE_SECRET_KEY?: string
-  STRIPE_WEBHOOK_SECRET?: string
   WAFFO_MERCHANT_ID?: string
   WAFFO_PRIVATE_KEY?: string
   WAFFO_PRIVATE_KEY_BASE64?: string
@@ -102,8 +99,6 @@ export function hasRequiredSecrets(env: BillingEnv, id: ProviderId): boolean {
 
 export function getBillingProvider(env: BillingEnv, id: ProviderId): PaymentProvider {
   switch (id) {
-    case 'stripe':
-      return createStripeProvider(env as { STRIPE_SECRET_KEY: string; STRIPE_WEBHOOK_SECRET: string })
     case 'waffo':
       return createWaffoProvider(env as Parameters<typeof createWaffoProvider>[0])
     case 'creem':

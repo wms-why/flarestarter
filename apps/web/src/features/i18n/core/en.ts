@@ -63,7 +63,7 @@ export const en = {
     },
     pricing: {
       title: 'Pricing — {app}',
-      description: 'The open-source core for free, plus Pro and Enterprise by month or year. Stripe, Waffo, Creem and PayPal supported.',
+      description: 'The open-source core for free, plus Pro and Enterprise by month or year. Waffo, Creem, PayPal and Dodo supported.',
     },
     terms: { title: 'Terms of Service — {app}', description: 'The terms that apply to your use of {app}.' },
     privacy: { title: 'Privacy Policy — {app}', description: 'What {app} collects and why.' },

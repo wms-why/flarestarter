@@ -155,13 +155,13 @@ describe('hasCheckout', () => {
 
 describe('tierForProduct', () => {
   test('resolves a configured product id back to its tier', () => {
-    const id = PRO_TIER.monthly.productIds.stripe
+    const id = PRO_TIER.monthly.productIds.creem
     // With the shipped (empty) config nothing resolves; assert the shape rather
     // than a value that would need rewriting every time someone fills plans.config.ts.
-    expect(tierForProduct('stripe', id)).toBe(id ? PRO_TIER : undefined)
-    expect(tierForProduct('stripe', null)).toBeUndefined()
-    expect(tierForProduct('stripe', '')).toBeUndefined()
-    expect(tierForProduct('stripe', 'price_does_not_exist')).toBeUndefined()
+    expect(tierForProduct('creem', id)).toBe(id ? PRO_TIER : undefined)
+    expect(tierForProduct('creem', null)).toBeUndefined()
+    expect(tierForProduct('creem', '')).toBeUndefined()
+    expect(tierForProduct('creem', 'price_does_not_exist')).toBeUndefined()
   })
 })
 
@@ -177,7 +177,7 @@ describe('formatUsd', () => {
 
 describe('provider catalog', () => {
   test('every provider id is a catalog key with a logo and a display name', () => {
-    expect(PROVIDER_IDS).toEqual(['stripe', 'waffo', 'creem', 'paypal', 'dodo'])
+    expect(PROVIDER_IDS).toEqual(['waffo', 'creem', 'paypal', 'dodo'])
     for (const id of PROVIDER_IDS) {
       expect(isProviderId(id)).toBe(true)
       expect(PROVIDER_CATALOG[id].displayName.length).toBeGreaterThan(0)
@@ -187,7 +187,8 @@ describe('provider catalog', () => {
   })
 
   test('isProviderId rejects unknown values', () => {
-    expect(isProviderId('stripe')).toBe(true)
+    expect(isProviderId('creem')).toBe(true)
+    expect(isProviderId('stripe')).toBe(false)
     expect(isProviderId('Paddle')).toBe(false)
     expect(isProviderId(42)).toBe(false)
   })
@@ -197,15 +198,15 @@ describe('configuredProviders', () => {
     // This is the state a fresh clone is in, and the one `env-validate` warns
     // about when a provider’s secrets are set but plans.config.ts was never filled in.
     expect(configuredProviders()).toEqual([])
-    expect(configuredProductIds('stripe')).toEqual([])
+    expect(configuredProductIds('creem')).toEqual([])
   })
 
   test('a vendor counts as configured only when a product id is non-empty', () => {
-    const withIds = { ...PRO_TIER, monthly: { ...PRO_TIER.monthly, productIds: { stripe: 'price_x', waffo: '', creem: '', paypal: '', dodo: '' } } }
+    const withIds = { ...PRO_TIER, monthly: { ...PRO_TIER.monthly, productIds: { waffo: '', creem: 'prod_x', paypal: '', dodo: '' } } }
     const tiers = [withIds, FREE_TIER, ENTERPRISE_TIER] as unknown as typeof planTiers
     const configured = PROVIDER_IDS.filter((id) =>
       tiers.some((tier) => !!priceFor(tier, 'monthly').productIds[id] || !!priceFor(tier, 'yearly').productIds[id]))
-    expect(configured).toEqual(['stripe'])
+    expect(configured).toEqual(['creem'])
   })
 })
 

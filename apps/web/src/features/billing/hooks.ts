@@ -20,7 +20,7 @@ export interface BillingHookContext {
 export interface BillingHooks {
   onProActivated?(ctx: BillingHookContext, via: 'subscription' | 'lifetime'): Promise<void>
   onProDeactivated?(ctx: BillingHookContext, reason: 'canceled' | 'refunded' | 'past_due'): Promise<void>
-  /** 续费扣款失败（invoice.payment_failed）。重试邮件交给 Stripe；这里多用于站内/Slack 提醒等副作用。 */
+  /** 续费扣款失败（invoice.payment_failed）。这里多用于站内/Slack 提醒等副作用。 */
   onPaymentFailed?(ctx: BillingHookContext): Promise<void>
   /**
    * 已付费用户换了更高档位（pro → enterprise）。
@@ -33,7 +33,7 @@ export interface BillingHooks {
 
 // ── Default hooks (example) ──────────────────────────────────────────────
 // Replace/extend these with your own side effects. They run best-effort after
-// the entitlement is committed; a failure here never fails the Stripe webhook.
+// the entitlement is committed; a failure here never fails the webhook.
 export const billingHooks: BillingHooks = {
   async onProActivated(ctx) {
     // Example: send a confirmation email (dev: captured to console; prod: Flowmails).
@@ -62,8 +62,8 @@ export const billingHooks: BillingHooks = {
   //   // Example: revoke provisioned resources, send a "your Pro ended" email, etc.
   // },
   // async onPaymentFailed(ctx) {
-  //   // Example: ping Slack, or send an extra nudge. Stripe already emails the
-  //   // customer + retries; the in-app banner is driven by entitlement.paymentFailed.
+  //   // Example: ping Slack, or send an extra nudge. The in-app banner is driven
+  //   // by entitlement.paymentFailed.
   // },
 }
 

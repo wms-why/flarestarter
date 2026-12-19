@@ -44,13 +44,6 @@ test('half a Turnstile pair is an error; a full pair is fine', () => {
   expect(validateEnv({ ...ok, TURNSTILE_SITE_KEY: 'k', TURNSTILE_SECRET_KEY: 's' }).errors).toEqual([])
 })
 
-test('Stripe key without webhook secret is an error', () => {
-  const r = validateEnv({ ...ok, STRIPE_SECRET_KEY: 'sk_test' })
-  expect(r.errors).toEqual([expect.stringContaining('STRIPE_WEBHOOK_SECRET')])
-  // Product ids now live in plans.config.ts, so there is no env-side price-id warning.
-  expect(r.warnings).toEqual([])
-})
-
 // ── CREDITS_ENABLED ────────────────────────────────────────────────────────
 test('a boolean-ish CREDITS_ENABLED is accepted', () => {
   for (const v of ['true', 'false', 'TRUE', '0', 'on', 'off', 'yes', 'no']) {
@@ -145,25 +138,15 @@ test('assertEnvOnce passes and memoizes on a valid env', async () => {
   vi.doUnmock('./env')
 })
 
-test('Stripe fully configured is clean', () => {
-  const r = validateEnv({
-    ...ok,
-    STRIPE_SECRET_KEY: 'sk_test',
-    STRIPE_WEBHOOK_SECRET: 'whsec',
-    STRIPE_PRICE_PRO_MONTHLY: 'price_123',
-  })
-  expect(r).toEqual({ errors: [], warnings: [] })
-})
-
 // ── Billing providers ──────────────────────────────────────────────────────
-const STRIPE_OK = { STRIPE_SECRET_KEY: 'sk_test_1', STRIPE_WEBHOOK_SECRET: 'whsec_1' }
+const DODO = { DODO_PAYMENTS_API_KEY: 'k', DODO_PAYMENTS_WEBHOOK_KEY: 's' }
 const CREEM = { CREEM_API_KEY: 'k', CREEM_WEBHOOK_SECRET: 's' }
 const PAYPAL = { PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'sec', PAYPAL_WEBHOOK_ID: 'WH-1' }
 const WAFFO = { WAFFO_MERCHANT_ID: 'MER_1', WAFFO_PRIVATE_KEY: 'pem', WAFFO_WEBHOOK_PUBLIC_KEY: 'pub' }
 
 test('a fully configured provider produces no errors and no warnings', () => {
-  const all = { ...CREEM, ...PAYPAL, ...WAFFO, ...STRIPE_OK }
-  const r = validateEnv({ ...ok, ...all, BILLING_PROVIDERS: 'creem,paypal,waffo,stripe' }, { configuredProviders: ['creem', 'paypal', 'waffo', 'stripe'] })
+  const all = { ...CREEM, ...PAYPAL, ...WAFFO, ...DODO }
+  const r = validateEnv({ ...ok, ...all, BILLING_PROVIDERS: 'creem,paypal,waffo,dodo' }, { configuredProviders: ['creem', 'paypal', 'waffo', 'dodo'] })
   expect(r.errors).toEqual([])
   expect(r.warnings).toEqual([])
 })
@@ -212,13 +195,13 @@ test('waffo named in BILLING_PROVIDERS reports its key pair under either encodin
 test('an unset BILLING_PROVIDERS does not warn about unconfigured vendors', () => {
   // Unset means "all of them, each still secret-gated" — auditing that default
   // would fire on every fresh install and make the warnings meaningless.
-  const r = validateEnv({ ...ok, ...STRIPE_OK })
+  const r = validateEnv({ ...ok, ...DODO })
   expect(r.errors).toEqual([])
   expect(r.warnings).toEqual([])
 })
 
 test('a fully provisioned default env stays silent', () => {
-  const r = validateEnv({ ...ok, ...STRIPE_OK, ...CREEM, ...PAYPAL, ...WAFFO }, { configuredProviders: ['stripe', 'creem', 'paypal', 'waffo'] })
+  const r = validateEnv({ ...ok, ...DODO, ...CREEM, ...PAYPAL, ...WAFFO }, { configuredProviders: ['dodo', 'creem', 'paypal', 'waffo'] })
   expect(r.errors).toEqual([])
   expect(r.warnings).toEqual([])
 })
@@ -242,17 +225,17 @@ test('BILLING_PROVIDERS=waffo does not drag in creem/paypal pair errors', () => 
 
 test('a configured provider with no product ids warns — this is how a charged-but-ungranted sale gets caught', () => {
   const r = validateEnv(
-    { ...ok, ...STRIPE_OK, BILLING_PROVIDERS: 'stripe' },
+    { ...ok, ...DODO, BILLING_PROVIDERS: 'dodo' },
     { configuredProviders: ['creem', 'paypal'] },
   )
   expect(r.errors).toEqual([])
-  expect(r.warnings.some((w) => w.includes('"stripe"') && w.includes('no product ids'))).toBe(true)
+  expect(r.warnings.some((w) => w.includes('"dodo"') && w.includes('no product ids'))).toBe(true)
 })
 
 test('a configured provider WITH product ids stays silent', () => {
   const r = validateEnv(
-    { ...ok, ...STRIPE_OK, BILLING_PROVIDERS: 'stripe' },
-    { configuredProviders: ['stripe'] },
+    { ...ok, ...DODO, BILLING_PROVIDERS: 'dodo' },
+    { configuredProviders: ['dodo'] },
   )
   expect(r.warnings).toEqual([])
 })
@@ -260,9 +243,9 @@ test('a configured provider WITH product ids stays silent', () => {
 test('a listed provider that is merely unconfigured does not also get the product-ids warning', () => {
   // Missing secrets is the warning; "no product ids" only applies once the
   // secrets are there and the mistake is somewhere else entirely.
-  const r = validateEnv({ ...ok, BILLING_PROVIDERS: 'stripe' }, { configuredProviders: ['stripe'] })
+  const r = validateEnv({ ...ok, BILLING_PROVIDERS: 'dodo' }, { configuredProviders: ['dodo'] })
   expect(r.warnings).toHaveLength(1)
-  expect(r.warnings[0]).toContain('STRIPE_SECRET_KEY')
+  expect(r.warnings[0]).toContain('DODO_PAYMENTS_API_KEY')
   expect(r.warnings[0]).not.toContain('product ids')
 })
 
@@ -398,11 +381,11 @@ test('the other vendor’s spelling of production is refused, not silently sandb
 })
 
 test('a misspelled BILLING_PROVIDERS token is an error, not a missing button', () => {
-  expect(validateEnv({ ...ok, BILLING_PROVIDERS: 'stripe, paypall' }).errors).toEqual([
+  expect(validateEnv({ ...ok, BILLING_PROVIDERS: 'dodo, paypall' }).errors).toEqual([
     expect.stringContaining('unknown vendor(s): paypall'),
   ])
   // Every real vendor in any order and spacing still passes.
-  expect(validateEnv({ ...ok, BILLING_PROVIDERS: 'stripe,dodo , paypal' }).errors).toEqual([])
+  expect(validateEnv({ ...ok, BILLING_PROVIDERS: 'waffo,dodo , paypal' }).errors).toEqual([])
 })
 
 test('RUST_CORE_TIMEOUT_MS must be a positive integer at least 100', () => {

@@ -20,7 +20,7 @@ title: "安全加固"
 
 ## 2. 启动期环境校验(`src/lib/env-validate.ts`)
 
-一个 zod schema 在 worker 冷启动时校验 env:缺必填项(`BETTER_AUTH_SECRET`/`BETTER_AUTH_URL`)、半配的 OAuth/Turnstile 对、设了 Stripe key 却没 webhook secret —— 都会**快速失败**(抛错,日志可见),而不是在某个请求里隐蔽地崩。`Env` 类型从 schema 推断,新增变量在这里加一行即可。
+一个 zod schema 在 worker 冷启动时校验 env:缺必填项(`BETTER_AUTH_SECRET`/`BETTER_AUTH_URL`)、半配的 OAuth/Turnstile 对、半套计费商凭据 —— 都会**快速失败**(抛错,日志可见),而不是在某个请求里隐蔽地崩。`Env` 类型从 schema 推断,新增变量在这里加一行即可。
 
 ## 3. 认证端点限流(`auth.server.ts` 的 `rateLimit`)
 

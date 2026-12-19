@@ -10,8 +10,6 @@ import {
 } from '@/features/billing/providers/registry'
 
 const ALL_SECRETS: BillingEnv = {
-  STRIPE_SECRET_KEY: 'sk_test_1',
-  STRIPE_WEBHOOK_SECRET: 'whsec_stripe',
   WAFFO_MERCHANT_ID: 'MER_abc',
   WAFFO_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----',
   WAFFO_WEBHOOK_PUBLIC_KEY: '-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----',
@@ -26,47 +24,47 @@ const ALL_SECRETS: BillingEnv = {
 
 describe('parseEnabledProviders', () => {
   test('unset or empty means all four — secret gating still applies downstream', () => {
-    expect(parseEnabledProviders(undefined)).toEqual(['stripe', 'waffo', 'creem', 'paypal', 'dodo'])
-    expect(parseEnabledProviders(null)).toEqual(['stripe', 'waffo', 'creem', 'paypal', 'dodo'])
-    expect(parseEnabledProviders('')).toEqual(['stripe', 'waffo', 'creem', 'paypal', 'dodo'])
-    expect(parseEnabledProviders('   ')).toEqual(['stripe', 'waffo', 'creem', 'paypal', 'dodo'])
+    expect(parseEnabledProviders(undefined)).toEqual(['waffo', 'creem', 'paypal', 'dodo'])
+    expect(parseEnabledProviders(null)).toEqual(['waffo', 'creem', 'paypal', 'dodo'])
+    expect(parseEnabledProviders('')).toEqual(['waffo', 'creem', 'paypal', 'dodo'])
+    expect(parseEnabledProviders('   ')).toEqual(['waffo', 'creem', 'paypal', 'dodo'])
   })
 
   test('a list of only separators is a typo, not an intent to disable everything', () => {
-    expect(parseEnabledProviders(',,')).toEqual(['stripe', 'waffo', 'creem', 'paypal', 'dodo'])
-    expect(parseEnabledProviders(' , , ')).toEqual(['stripe', 'waffo', 'creem', 'paypal', 'dodo'])
+    expect(parseEnabledProviders(',,')).toEqual(['waffo', 'creem', 'paypal', 'dodo'])
+    expect(parseEnabledProviders(' , , ')).toEqual(['waffo', 'creem', 'paypal', 'dodo'])
   })
 
   test('trims, de-duplicates, and preserves the operator’s ordering', () => {
-    expect(parseEnabledProviders('paypal, stripe ,creem')).toEqual(['paypal', 'stripe', 'creem'])
-    expect(parseEnabledProviders('stripe,stripe,creem')).toEqual(['stripe', 'creem'])
+    expect(parseEnabledProviders('paypal, dodo ,creem')).toEqual(['paypal', 'dodo', 'creem'])
+    expect(parseEnabledProviders('dodo,dodo,paypal')).toEqual(['dodo', 'paypal'])
   })
 
   test('drops unknown ids instead of crashing the page', () => {
-    expect(parseEnabledProviders('stripe,paddle')).toEqual(['stripe'])
-    expect(parseEnabledProviders('paddle')).toEqual(['stripe', 'waffo', 'creem', 'paypal', 'dodo'])
+    expect(parseEnabledProviders('dodo,paddle')).toEqual(['dodo'])
+    expect(parseEnabledProviders('paddle')).toEqual(['waffo', 'creem', 'paypal', 'dodo'])
   })
 
   test('removing every id disables all providers', () => {
-    expect(parseEnabledProviders('stripe')).toEqual(['stripe'])
+    expect(parseEnabledProviders('dodo')).toEqual(['dodo'])
   })
 })
 
 describe('hasRequiredSecrets', () => {
   test('a fully configured env satisfies every provider', () => {
-    for (const id of ['stripe', 'waffo', 'creem', 'paypal', 'dodo'] as const) {
+    for (const id of ['waffo', 'creem', 'paypal', 'dodo'] as const) {
       expect(hasRequiredSecrets(ALL_SECRETS, id), id).toBe(true)
     }
   })
 
   test('an empty env satisfies none', () => {
-    for (const id of ['stripe', 'waffo', 'creem', 'paypal', 'dodo'] as const) {
+    for (const id of ['waffo', 'creem', 'paypal', 'dodo'] as const) {
       expect(hasRequiredSecrets({}, id), id).toBe(false)
     }
   })
 
   test('a half-configured provider is not configured', () => {
-    expect(hasRequiredSecrets({ ...ALL_SECRETS, STRIPE_SECRET_KEY: undefined }, 'stripe')).toBe(false)
+    expect(hasRequiredSecrets({ ...ALL_SECRETS, CREEM_WEBHOOK_SECRET: undefined }, 'creem')).toBe(false)
     expect(hasRequiredSecrets({ ...ALL_SECRETS, PAYPAL_WEBHOOK_ID: undefined }, 'paypal')).toBe(false)
     expect(hasRequiredSecrets({ ...ALL_SECRETS, DODO_PAYMENTS_WEBHOOK_KEY: undefined }, 'dodo')).toBe(false)
   })
@@ -104,7 +102,7 @@ describe('disabledProviderReason', () => {
   })
 
   test('distinguishes "not switched on" from "missing secrets"', () => {
-    expect(disabledProviderReason({ ...ALL_SECRETS, BILLING_PROVIDERS: 'stripe' }, 'waffo')).toContain('not listed in BILLING_PROVIDERS')
+    expect(disabledProviderReason({ ...ALL_SECRETS, BILLING_PROVIDERS: 'creem' }, 'waffo')).toContain('not listed in BILLING_PROVIDERS')
     expect(disabledProviderReason(ALL_SECRETS, 'waffo')).toBeNull()
   })
 
@@ -123,15 +121,15 @@ describe('resolvePurchase — the single authority both paths share', () => {
     ({ id: 'pro', name: { en: 'Pro', zh: 'Pro' }, summary: { en: '', zh: '' }, featured: true,
        monthly: { amountUsd: 9, productIds }, yearly: { amountUsd: 90, productIds }, bullets: [] }) as never
 
-  const env: BillingEnv = { ...ALL_SECRETS, BILLING_PROVIDERS: 'stripe,waffo,creem,paypal' }
+  const env: BillingEnv = { ...ALL_SECRETS, BILLING_PROVIDERS: 'waffo,creem,paypal,dodo' }
 
   test('a correctly configured vendor resolves to its product id', () => {
-    const r = resolvePurchase(env, tierWith({ stripe: 'price_ok' }), 'monthly', 'stripe')
-    expect(r).toEqual({ ok: true, productId: 'price_ok' })
+    const r = resolvePurchase(env, tierWith({ creem: 'prod_ok' }), 'monthly', 'creem')
+    expect(r).toEqual({ ok: true, productId: 'prod_ok' })
   })
 
   test('a vendor that is switched off is refused', () => {
-    const r = resolvePurchase({ ...env, BILLING_PROVIDERS: 'stripe' }, tierWith({ paypal: 'P-1' }), 'monthly', 'paypal')
+    const r = resolvePurchase({ ...env, BILLING_PROVIDERS: 'creem' }, tierWith({ paypal: 'P-1' }), 'monthly', 'paypal')
     expect(r.ok).toBe(false)
     expect(r.ok === false && r.reason).toContain('BILLING_PROVIDERS')
   })
@@ -143,7 +141,7 @@ describe('resolvePurchase — the single authority both paths share', () => {
   })
 
   test('a vendor with no product for that tier is refused', () => {
-    const r = resolvePurchase(env, tierWith({ stripe: '' }), 'monthly', 'stripe')
+    const r = resolvePurchase(env, tierWith({ creem: '' }), 'monthly', 'creem')
     expect(r.ok).toBe(false)
     expect(r.ok === false && r.reason).toContain('does not sell pro')
   })

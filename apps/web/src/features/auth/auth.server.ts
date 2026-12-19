@@ -106,7 +106,7 @@ export function createAuth(authEnv: AuthEnv, db: DB) {
         beforeDelete: async (user) => {
           const { cancelSubscriptionsForUser, getProviderForUser } = await import('@/features/billing/billing.server')
           // Which vendor owns this user's row decides which API we must call —
-          // assuming Stripe would leave a Waffo/PayPal subscription billing forever.
+          // assuming Dodo would leave a Waffo/PayPal subscription billing forever.
           const provider = await getProviderForUser(db, user.id)
           if (!provider) return // 从未购买过 → 无订阅可取消
           if (!provider.ok) {

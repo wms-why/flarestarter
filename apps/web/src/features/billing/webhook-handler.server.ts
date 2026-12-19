@@ -84,7 +84,7 @@ export function createWebhookHandler(providerId: ProviderId) {
       Date.now(),
       // Wire this vendor's cancel into apply so a one-time purchase can stop a
       // live subscription instead of leaving the buyer on two concurrent plans.
-      // Using the provider that verified *this* delivery means a Stripe event
+      // Using the provider that verified *this* delivery means a Dodo event
       // can never call Waffo's cancel API.
       (db, ev, now) => applyDomainEvent(db, ev, now, (id) => provider.cancelSubscription(id)),
     )

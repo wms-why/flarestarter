@@ -68,7 +68,7 @@ they're wrong:
   off-screen-right, so the screenshot waits until it sits flush with the viewport.
 
 Manual things still worth an eyeball when you run it: header-sort and pagination
-clicks, the ban (reason + expiry calendar) / unban / copy-email / Stripe-link /
+clicks, the ban (reason + expiry calendar) / unban / copy-email / customer-id /
 impersonate flows and their sonner toasts, and the Drawer direction (right on
 desktop, bottom on mobile).
 

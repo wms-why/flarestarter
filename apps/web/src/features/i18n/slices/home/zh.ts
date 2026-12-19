@@ -25,7 +25,7 @@ export const zh: Dict = {
     f1Title: '认证',
     f1Body: '邮箱 + 社交登录、邮箱验证、会话存于 D1 —— 基于 better-auth。',
     f2Title: '计费',
-    f2Body: 'Stripe 订阅与一次性终身买断，幂等 webhook 处理。',
+    f2Body: '订阅与一次性终身买断，幂等 webhook 处理。',
     f3Title: '后台',
     f3Body: '角色管理、封禁、模拟登录，以及基于真实数据的仪表盘。',
     f4Title: '存储',

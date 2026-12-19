@@ -58,7 +58,7 @@ export const zh: Dict = {
       description: '{app}——Cloudflare 原生的 SaaS 起步模板。克隆即用，部署到 Workers。',
     },
     home: { title: '{app} — Cloudflare 原生 SaaS 起步模板', description: '{app}——Cloudflare 原生的 SaaS 起步模板。克隆即用，部署到 Workers。' },
-    pricing: { title: '定价 — {app}', description: '免费开源核心，加上按月或按年的 Pro 与企业版。支持 Stripe、Waffo、Creem 与 PayPal。' },
+    pricing: { title: '定价 — {app}', description: '免费开源核心，加上按月或按年的 Pro 与企业版。支持 Waffo、Creem、PayPal 与 Dodo。' },
     terms: { title: '服务条款 — {app}', description: '适用于你使用 {app} 的条款。' },
     privacy: { title: '隐私政策 — {app}', description: '{app} 收集哪些信息、为什么收集。' },
     auth: {

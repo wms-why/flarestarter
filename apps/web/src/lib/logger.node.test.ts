@@ -24,9 +24,9 @@ describe('formatLogLine', () => {
   })
 
   test('merges metadata as top-level fields', () => {
-    const line = parse(formatLogLine('warn', 'billing', 'retry', { attempt: 2, provider: 'stripe' }))
+    const line = parse(formatLogLine('warn', 'billing', 'retry', { attempt: 2, provider: 'dodo' }))
     expect(line.attempt).toBe(2)
-    expect(line.provider).toBe('stripe')
+    expect(line.provider).toBe('dodo')
   })
 
   test('metadata cannot overwrite the fixed fields', () => {
@@ -113,7 +113,7 @@ describe('redaction', () => {
 
   test('the raw secret never appears anywhere in the line', () => {
     const text = formatLogLine('error', 'billing', 'checkout failed', {
-      provider: 'stripe',
+      provider: 'dodo',
       error: { message: 'card declined', secret: 'whsec_verysecret' },
     })
     expect(text.includes('whsec_verysecret')).toBe(false)

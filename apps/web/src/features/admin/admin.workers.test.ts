@@ -383,21 +383,21 @@ describe('5. getAdminStats: seeded users/sessions/subscriptions match counts', (
         `INSERT OR IGNORE INTO "subscription" ("id","user_id","provider","customer_id","status","plan","cancel_at_period_end","created_at","updated_at")
          VALUES (?,?,?,?,?,?,0,?,?)`,
       )
-      .bind(`stats-sub1-${suffix}`, userIds[0], 'stripe', `cus-${suffix}-1`, 'active', 'pro', now, now)
+      .bind(`stats-sub1-${suffix}`, userIds[0], 'dodo', `cus-${suffix}-1`, 'active', 'pro', now, now)
       .run()
     await d1
       .prepare(
         `INSERT OR IGNORE INTO "subscription" ("id","user_id","provider","customer_id","status","plan","cancel_at_period_end","created_at","updated_at")
          VALUES (?,?,?,?,?,?,0,?,?)`,
       )
-      .bind(`stats-sub2-${suffix}`, userIds[1], 'stripe', `cus-${suffix}-2`, 'past_due', 'free', now, now)
+      .bind(`stats-sub2-${suffix}`, userIds[1], 'dodo', `cus-${suffix}-2`, 'past_due', 'free', now, now)
       .run()
     await d1
       .prepare(
         `INSERT OR IGNORE INTO "subscription" ("id","user_id","provider","customer_id","status","plan","cancel_at_period_end","created_at","updated_at")
          VALUES (?,?,?,?,?,?,0,?,?)`,
       )
-      .bind(`stats-sub3-${suffix}`, userIds[2], 'stripe', `cus-${suffix}-3`, 'canceled', 'free', now, now)
+      .bind(`stats-sub3-${suffix}`, userIds[2], 'dodo', `cus-${suffix}-3`, 'canceled', 'free', now, now)
       .run()
 
     const stats = await getAdminStats(db, now)

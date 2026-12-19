@@ -521,8 +521,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false,
-          "default": "'stripe'"
+          "autoincrement": false
         },
         "customer_id": {
           "name": "customer_id",

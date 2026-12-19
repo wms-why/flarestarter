@@ -8,20 +8,19 @@
  * checkout page) the provider buttons. So the static half of each provider's
  * description lives here, and the env/SDK half lives beside it.
  *
- * Every provider is first-class: nothing in this file special-cases Stripe. The
- * two flags that *do* differ between vendors are capabilities, not a hierarchy:
+ * Every provider is first-class. The two flags that *do* differ between vendors
+ * are capabilities, not a hierarchy:
  *
- *   - `supportsPortal` — Stripe, Dodo and Creem ship a hosted customer portal.
- *     All three mint the session per **customer**, so the adapter must have an
- *     id in hand: Dodo provisions it up front, Creem looks it up by email (it
- *     only creates the customer at checkout). Waffo and PayPal get an in-app
- *     cancel button driven by `cancelMode` instead: Waffo sells a management
- *     page through a different product line than the one we integrate, and
- *     PayPal has no such API at all. See each entry.
- *   - `cancelMode` — Stripe, Creem and Dodo cancel at period end; Waffo and
- *     PayPal cancel immediately (PayPal's API has no "cancel at period end"
- *     option). Callers must not assume cancellation is symmetric across
- *     vendors.
+ *   - `supportsPortal` — Dodo and Creem ship a hosted customer portal. Both mint
+ *     the session per **customer**, so the adapter must have an id in hand: Dodo
+ *     provisions it up front, Creem looks it up by email (it only creates the
+ *     customer at checkout). Waffo and PayPal get an in-app cancel button
+ *     driven by `cancelMode` instead: Waffo sells a management page through a
+ *     different product line than the one we integrate, and PayPal has no such
+ *     API at all. See each entry.
+ *   - `cancelMode` — Creem and Dodo cancel at period end; Waffo and PayPal
+ *     cancel immediately (PayPal's API has no "cancel at period end" option).
+ *     Callers must not assume cancellation is symmetric across vendors.
  */
 // The roster itself lives in `src/lib/billing-providers.ts` (pure, client-safe,
 // and shared with `lib/env-validate.ts` and the credits pack table) so there is
@@ -34,7 +33,7 @@ import type { ProviderId } from '@/lib/billing-providers'
 export interface ProviderMeta {
   /** Human-readable name, shown on the trust strip and the checkout buttons. */
   displayName: string
-  /** Public asset path (no cache-busting query), e.g. `/billing/stripe_32x32.svg`. */
+  /** Public asset path (no cache-busting query), e.g. `/billing/creem_32x32.webp`. */
   logo: string
   /** Whether cancelling takes effect at period end or right away. */
   cancelMode: 'immediate' | 'at_period_end'
@@ -50,13 +49,6 @@ export interface ProviderMeta {
 }
 
 export const PROVIDER_CATALOG: Record<ProviderId, ProviderMeta> = {
-  stripe: {
-    displayName: 'Stripe',
-    logo: '/billing/stripe_32x32.svg',
-    cancelMode: 'at_period_end',
-    supportsPortal: true,
-    requiredEnv: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'],
-  },
   waffo: {
     displayName: 'Waffo Pancake',
     logo: '/billing/waffo_32x32.webp',

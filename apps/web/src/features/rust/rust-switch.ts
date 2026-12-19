@@ -21,7 +21,7 @@
  * and no route may read it from `PublicFlags`.
  *
  * Degrading gracefully is the repo rule for optional integrations (email,
- * Stripe, Turnstile): unset keys mean "off", not "broken".
+ * billing providers, Turnstile): unset keys mean "off", not "broken".
  *
  * Takes env as a parameter instead of importing `@/lib/env`, so this module
  * stays pure and node-testable.

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { resolveEntitlement, translateStripeEvent, isActivePro, hasProAccess } from '@/features/billing/entitlement'
+import { resolveEntitlement, isActivePro, hasProAccess } from '@/features/billing/entitlement'
 
 test('无订阅行 → free', () => {
   expect(resolveEntitlement(null)).toEqual({ plan: 'free', status: 'none', isActive: false, currentPeriodEnd: null, lifetime: false, paymentFailed: false, provider: null })
@@ -43,49 +43,10 @@ test('hasProAccess：pro 计划或 admin 角色放行，普通 free 用户不放
   expect(hasProAccess(undefined, free)).toBe(false)
 })
 
-test('translateStripeEvent: subscription.updated → upserted（v22 period 在 item 上，携带 occurredAt 供乱序守卫）', () => {
-  const ev: any = { id: 'evt_1', type: 'customer.subscription.updated', created: 1_700_000_100, data: { object: { id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at_period_end: false, items: { data: [{ current_period_end: 100, price: { id: 'price_1' } }] } } } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'subscription.upserted', eventId: 'evt_1', providerId: 'stripe', userId: null, customerId: 'cus_1', subscriptionId: 'sub_1', status: 'active', plan: null, productId: 'price_1', currentPeriodEnd: 100000, cancelAtPeriodEnd: false, occurredAt: 1_700_000_100_000 })
-})
-test('translateStripeEvent: subscription.deleted → deleted（携带 occurredAt）', () => {
-  const ev: any = { id: 'evt_2', type: 'customer.subscription.deleted', created: 1_700_000_200, data: { object: { id: 'sub_1', customer: 'cus_1' } } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'subscription.deleted', eventId: 'evt_2', providerId: 'stripe', userId: null, customerId: 'cus_1', subscriptionId: 'sub_1', occurredAt: 1_700_000_200_000 })
-})
-test('translateStripeEvent: 其他 → ignored', () => {
-  const ev: any = { id: 'evt_3', type: 'invoice.paid', data: { object: {} } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'ignored', eventId: 'evt_3' })
-})
-
 test('trialing pro → isActive true / pro gating', () => {
   const e = resolveEntitlement({ status: 'trialing', plan: 'pro', currentPeriodEnd: 999 })
   expect(e.isActive).toBe(true)
   expect(e.plan).toBe('pro')
-})
-
-test('checkout.session.completed → ignored (ensureCustomer already links)', () => {
-  const ev: any = { id: 'evt_4', type: 'checkout.session.completed', data: { object: {} } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'ignored', eventId: 'evt_4' })
-})
-
-test('translateStripeEvent: checkout.session.completed (payment, paid) → purchase.completed（携带 PI 供退款精确匹配）', () => {
-  const ev: any = { id: 'evt_p1', type: 'checkout.session.completed', data: { object: { mode: 'payment', payment_status: 'paid', customer: 'cus_9', client_reference_id: 'u1', payment_intent: 'pi_life_1' } } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'purchase.completed', eventId: 'evt_p1', providerId: 'stripe', userId: 'u1', customerId: 'cus_9', plan: null, productId: null, paymentRef: 'pi_life_1' })
-})
-test('translateStripeEvent: completed 但 payment_status=unpaid（ACH/SEPA 延迟到账）→ ignored，不预授终身 Pro', () => {
-  const ev: any = { id: 'evt_p2', type: 'checkout.session.completed', data: { object: { mode: 'payment', payment_status: 'unpaid', customer: 'cus_9', payment_intent: 'pi_life_2' } } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'ignored', eventId: 'evt_p2' })
-})
-test('translateStripeEvent: async_payment_succeeded（到账重放）→ purchase.completed', () => {
-  const ev: any = { id: 'evt_p3', type: 'checkout.session.async_payment_succeeded', data: { object: { mode: 'payment', payment_status: 'paid', customer: 'cus_9', payment_intent: 'pi_life_3' } } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'purchase.completed', eventId: 'evt_p3', providerId: 'stripe', userId: null, customerId: 'cus_9', plan: null, productId: null, paymentRef: 'pi_life_3' })
-})
-test('translateStripeEvent: charge.refunded (全额) → purchase.refunded（携带被退款 charge 的 PI）', () => {
-  const ev: any = { id: 'evt_r1', type: 'charge.refunded', data: { object: { customer: 'cus_9', amount: 19900, amount_refunded: 19900, refunded: true, payment_intent: 'pi_life_1' } } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'purchase.refunded', eventId: 'evt_r1', providerId: 'stripe', userId: null, customerId: 'cus_9', paymentRef: 'pi_life_1' })
-})
-test('translateStripeEvent: invoice.payment_failed → payment.failed（携带 occurredAt）', () => {
-  const ev: any = { id: 'evt_pf1', type: 'invoice.payment_failed', created: 1_700_000_300, data: { object: { customer: 'cus_9' } } }
-  expect(translateStripeEvent(ev)).toEqual({ type: 'payment.failed', eventId: 'evt_pf1', providerId: 'stripe', userId: null, customerId: 'cus_9', occurredAt: 1_700_000_300_000 })
 })
 
 test('paymentFailed: paymentFailedAt 非空 → true', () => {

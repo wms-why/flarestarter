@@ -4,7 +4,7 @@ Guide for AI coding agents (Claude Code, Codex, etc.) working in this repo.
 
 ## What this is
 
-FlareStarter — a Cloudflare-native SaaS starter on **TanStack Start + Cloudflare Workers**: D1 (SQLite) + KV, Drizzle ORM, better-auth, pluggable billing (`BILLING_PROVIDERS`: Stripe / Waffo / Creem / PayPal / Dodo), Flowmails for email, Tailwind v4. Clone it and build your product on top.
+FlareStarter — a Cloudflare-native SaaS starter on **TanStack Start + Cloudflare Workers**: D1 (SQLite) + KV, Drizzle ORM, better-auth, pluggable billing (`BILLING_PROVIDERS`: Waffo / Creem / PayPal / Dodo), Flowmails for email, Tailwind v4. Clone it and build your product on top.
 
 ## Structure
 

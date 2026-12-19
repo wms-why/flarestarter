@@ -1,9 +1,9 @@
 /**
  * Cross-provider billing compliance matrix (node pool, no network, no D1).
  *
- * Five adapters, three invariants. Each vendor has its own vocabulary, payload
+ * Four adapters, three invariants. Each vendor has its own vocabulary, payload
  * shape and signature scheme, and every one of them has historically broken at
- * least one of these — so the same matrix is applied to all five rather than
+ * least one of these — so the same matrix is applied to all four rather than
  * trusting five separate test files to stay in step:
  *
  *   1. **A recurring subscription payment never emits `purchase.completed`.**
@@ -26,12 +26,10 @@ import { PROVIDER_IDS, type ProviderId } from '@/lib/billing-providers'
 import { createCreemProvider } from './creem'
 import { createDodoProvider } from './dodo'
 import { createPaypalProvider } from './paypal'
-import { createStripeProvider } from './stripe'
 import { createWaffoProvider } from './waffo'
 
 /** Product ids this suite registers for the enterprise tier, one per vendor. */
 const ENTERPRISE_PRODUCT: Record<ProviderId, string> = {
-  stripe: 'price_compliance_enterprise',
   waffo: 'waffo_compliance_enterprise',
   creem: 'creem_compliance_enterprise',
   paypal: 'P-COMPLIANCE-ENTERPRISE',
@@ -90,16 +88,10 @@ async function hmac(secret: string, message: string): Promise<ArrayBuffer> {
   return crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message))
 }
 
-const STRIPE_SECRET = 'whsec_compliance'
 const CREEM_SECRET = 'creem_compliance_secret'
 /** Dodo hands out `whsec_<base64>`; the HMAC key is the *decoded* secret. */
 const DODO_KEY = 'dodo_compliance_secret'
 const DODO_SECRET = `whsec_${btoa(DODO_KEY)}`
-
-async function stripeHeaders(body: string, secret = STRIPE_SECRET): Promise<Record<string, string>> {
-  const t = Math.floor(Date.now() / 1000)
-  return { 'stripe-signature': `t=${t},v1=${hex(await hmac(secret, `${t}.${body}`))}` }
-}
 
 async function creemHeaders(body: string, secret = CREEM_SECRET): Promise<Record<string, string>> {
   return { 'creem-signature': hex(await hmac(secret, body)) }
@@ -163,8 +155,6 @@ interface ComplianceDriver {
 
 function provider(providerId: ProviderId): PaymentProvider {
   switch (providerId) {
-    case 'stripe':
-      return createStripeProvider({ STRIPE_SECRET_KEY: 'sk_compliance', STRIPE_WEBHOOK_SECRET: STRIPE_SECRET })
     case 'waffo':
       return createWaffoProvider({
         WAFFO_MERCHANT_ID: 'MER_compliance',
@@ -198,8 +188,6 @@ async function deliver(
   const adp = provider(providerId)
   const forged = options.headers === 'forged'
   switch (providerId) {
-    case 'stripe':
-      return adp.parseWebhook(body, await stripeHeaders(body, forged ? 'whsec_wrong' : STRIPE_SECRET))
     case 'waffo':
       return adp.parseWebhook(
         body,
@@ -216,46 +204,6 @@ async function deliver(
 }
 
 const drivers: Record<ProviderId, ComplianceDriver> = {
-  stripe: {
-    recurringPayment: () => deliver('stripe', {
-      id: 'evt_stripe_recurring',
-      type: 'checkout.session.completed',
-      created: Math.floor(Date.now() / 1000),
-      data: {
-        object: {
-          id: 'cs_recurring',
-          object: 'checkout.session',
-          // A subscription checkout, already paid.
-          mode: 'subscription',
-          payment_status: 'paid',
-          customer: 'cus_recurring',
-          client_reference_id: 'user-1',
-          metadata: { plan: 'pro' },
-        },
-      },
-    }),
-    upgradedSubscription: () => deliver('stripe', {
-      id: 'evt_stripe_upgrade',
-      type: 'customer.subscription.updated',
-      created: Math.floor(Date.now() / 1000),
-      data: {
-        object: {
-          id: 'sub_upgrade',
-          object: 'subscription',
-          customer: 'cus_upgrade',
-          status: 'active',
-          cancel_at_period_end: false,
-          // Stale metadata from the original checkout; the price id is the truth.
-          metadata: { plan: 'pro' },
-          items: {
-            data: [{ price: { id: ENTERPRISE_PRODUCT.stripe }, current_period_end: Math.floor(Date.now() / 1000) + 86_400 }],
-          },
-        },
-      },
-    }),
-    forged: () => deliver('stripe', { id: 'evt_forged' }, { headers: 'forged' }),
-  },
-
   waffo: {
     recurringPayment: () => deliver('waffo', {
       id: 'evt_waffo_recurring',

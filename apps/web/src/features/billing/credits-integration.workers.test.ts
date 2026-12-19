@@ -32,17 +32,17 @@ import type { DomainEvent } from './entitlement'
 // tables and the credits ledger together, so no test-local DDL can drift.
 beforeAll(async () => {
   await applyMigrations(env.DB)
-  // A configured Stripe so `resolveCreditPack` can resolve the starter pack.
-  env.BILLING_PROVIDERS = 'stripe'
-  env.STRIPE_SECRET_KEY = 'sk_test'
-  env.STRIPE_WEBHOOK_SECRET = 'whsec_test'
+  // A configured Dodo so `resolveCreditPack` can resolve the starter pack.
+  env.BILLING_PROVIDERS = 'dodo'
+  env.DODO_PAYMENTS_API_KEY = 'k1'
+  env.DODO_PAYMENTS_WEBHOOK_KEY = 'k2'
   // The default hook builds an absolute URL for the confirmation email.
   env.BETTER_AUTH_URL = 'https://app.test'
 })
 
 /** `handleWebhook` with the provider id, body and headers filled in. */
 function fire(db: DB, event: DomainEvent, now: number, providerId?: ProviderId) {
-  return handleWebhook(db, providerId ?? 'stripe', async () => event, 'raw-body', {}, now)
+  return handleWebhook(db, providerId ?? 'dodo', async () => event, 'raw-body', {}, now)
 }
 
 describe('1. credits.purchased credits a free user once', () => {
@@ -53,7 +53,7 @@ describe('1. credits.purchased credits a free user once', () => {
     const now = Date.UTC(2026, 9, 15)
     const paymentRef = `pi_cr_${crypto.randomUUID().slice(0, 8)}`
     const event: DomainEvent = {
-      type: 'credits.purchased', eventId: 'evt_cr_1', providerId: 'stripe',
+      type: 'credits.purchased', eventId: 'evt_cr_1', providerId: 'dodo',
       userId, packId: 'starter', paymentRef,
     }
 
@@ -85,7 +85,7 @@ describe('2. refund claws back credits and clamps at zero', () => {
     const paymentRef = `pi_cr_r_${crypto.randomUUID().slice(0, 8)}`
 
     await fire(db, {
-      type: 'credits.purchased', eventId: 'evt_cr_r_1', providerId: 'stripe',
+      type: 'credits.purchased', eventId: 'evt_cr_r_1', providerId: 'dodo',
       userId, packId: 'starter', paymentRef,
     }, now)
 
@@ -93,9 +93,9 @@ describe('2. refund claws back credits and clamps at zero', () => {
     const spent = await consumeCredits(db, { userId, cost: 300, idempotencyKey: `spend:${userId}` }, now)
     expect(spent.ok).toBe(true)
 
-    // Stripe refunds carry no client_reference_id — resolve by paymentRef alone.
+    // Vendor refunds may carry no client_reference_id — resolve by paymentRef alone.
     const status = await fire(db, {
-      type: 'purchase.refunded', eventId: 'evt_cr_r_2', providerId: 'stripe',
+      type: 'purchase.refunded', eventId: 'evt_cr_r_2', providerId: 'dodo',
       userId: null, customerId: 'cus_refund', paymentRef,
     }, now + 1_000)
     expect(status).toBe(200)
@@ -120,12 +120,12 @@ describe('2. refund claws back credits and clamps at zero', () => {
     const paymentRef = `pi_cr_rf_${crypto.randomUUID().slice(0, 8)}`
 
     await fire(db, {
-      type: 'credits.purchased', eventId: 'evt_cr_rf_1', providerId: 'stripe',
+      type: 'credits.purchased', eventId: 'evt_cr_rf_1', providerId: 'dodo',
       userId, packId: 'starter', paymentRef,
     }, now)
 
     expect(await fire(db, {
-      type: 'purchase.refunded', eventId: 'evt_cr_rf_2', providerId: 'stripe',
+      type: 'purchase.refunded', eventId: 'evt_cr_rf_2', providerId: 'dodo',
       userId: null, customerId: 'cus_refund', paymentRef,
     }, now + 1_000)).toBe(200)
 
@@ -153,7 +153,7 @@ describe('3. a lifetime-only subscriber refund takes the lifetime path', () => {
     expect(before).toHaveLength(0)
 
     const transition = await applyDomainEvent(db, {
-      type: 'purchase.refunded', eventId: 'evt_cr_l_1', providerId: 'stripe',
+      type: 'purchase.refunded', eventId: 'evt_cr_l_1', providerId: 'dodo',
       userId: null, customerId, paymentRef: 'pi_life_1',
     }, Date.UTC(2026, 9, 15))
     expect(transition).toEqual({ kind: 'deactivated', userId, reason: 'refunded' })
@@ -169,15 +169,15 @@ describe('3. a lifetime-only subscriber refund takes the lifetime path', () => {
 
 describe('4. startCreditCheckout', () => {
   test('returns the provider session URL and writes no subscription row', async () => {
-    // Pin a Stripe product id on the real starter pack for the duration.
+    // Pin a Dodo product id on the real starter pack for the duration.
     const pack = creditPacks.find((p) => p.id === 'starter')!
-    const original = pack.productIds.stripe
-    pack.productIds.stripe = 'price_starter'
+    const original = pack.productIds.dodo
+    pack.productIds.dodo = 'pdt_starter'
 
     let captured: CheckoutInput | null = null
     const stub: PaymentProvider = {
-      id: 'stripe',
-      displayName: 'Stripe',
+      id: 'dodo',
+      displayName: 'Dodo Payments',
       supportsPortal: true,
       cancelMode: 'at_period_end',
       ensureCustomer: async () => null,
@@ -201,19 +201,19 @@ describe('4. startCreditCheckout', () => {
       expect(captured).not.toBeNull()
       const input = captured!
       expect(input.mode).toBe('payment')
-      expect(input.productId).toBe('price_starter')
+      expect(input.productId).toBe('pdt_starter')
       expect(input.userId).toBe(userId)
-      expect(input.metadata).toMatchObject({ kind: 'credits', packId: 'starter', userId, provider: 'stripe' })
-      // Stripe's checkout.session.completed carries no line-item price, so the
-      // product id MUST round-trip through metadata — without it the webhook
+      expect(input.metadata).toMatchObject({ kind: 'credits', packId: 'starter', userId, provider: 'dodo' })
+      // The provider's checkout event may not carry the line-item product id, so it
+      // MUST round-trip through metadata — without it the webhook
       // cannot tell a credit pack from a plan and mis-grants a lifetime Pro.
-      expect(input.metadata?.productId).toBe('price_starter')
+      expect(input.metadata?.productId).toBe('pdt_starter')
 
       // The subscription table must be untouched.
       const subs = await db.select().from(subscription).where(eq(subscription.userId, userId))
       expect(subs).toHaveLength(0)
     } finally {
-      pack.productIds.stripe = original
+      pack.productIds.dodo = original
     }
   })
 
@@ -222,8 +222,8 @@ describe('4. startCreditCheckout', () => {
     const userId = `cr-cx-${crypto.randomUUID()}`
     await seedUser(db, userId)
     const stub: PaymentProvider = {
-      id: 'stripe',
-      displayName: 'Stripe',
+      id: 'dodo',
+      displayName: 'Dodo Payments',
       supportsPortal: true,
       cancelMode: 'at_period_end',
       ensureCustomer: async () => null,
@@ -310,19 +310,20 @@ describe('6. startCreditCheckout never hands a foreign customer id to a provider
     const db = createDb(env.DB)
     const userId = `cr-xp-${crypto.randomUUID()}`
     await seedUser(db, userId)
-    // The helper seeds a *Stripe* row with a `cus_` id — indistinguishable by
-    // shape from Dodo's, which is exactly why ownership has to be compared.
-    await seedUserAndSubscription(db, { userId, customerId: 'cus_shared_123', status: 'canceled', plan: 'free' })
+    // The helper seeds a *Waffo* row; ownership has to be compared, not guessed
+    // from the customer id shape.
+    await seedUserAndSubscription(db, { userId, customerId: 'cus_shared_123', status: 'canceled', plan: 'free', provider: 'waffo' })
 
     const pack = creditPacks[0]!
-    const originalStripe = pack.productIds.stripe
+    const originalWaffo = pack.productIds.waffo
     const originalDodo = pack.productIds.dodo
     const originalProviders = env.BILLING_PROVIDERS
-    pack.productIds.stripe = 'price_starter'
+    pack.productIds.waffo = 'waffo_starter'
     pack.productIds.dodo = 'pdt_starter'
-    env.BILLING_PROVIDERS = 'stripe,dodo'
-    env.DODO_PAYMENTS_API_KEY = 'dodo_test'
-    env.DODO_PAYMENTS_WEBHOOK_KEY = 'whsec_test'
+    env.BILLING_PROVIDERS = 'waffo,dodo'
+    env.WAFFO_MERCHANT_ID = 'MER_test'
+    env.WAFFO_PRIVATE_KEY = 'pem'
+    env.WAFFO_WEBHOOK_PUBLIC_KEY = 'pub'
 
     try {
       const captured: CheckoutInput[] = []
@@ -330,12 +331,12 @@ describe('6. startCreditCheckout never hands a foreign customer id to a provider
       expect(captured[0]?.customerId).toBeNull()
 
       // Same vendor → reuse the id (no second customer record).
-      await startCreditCheckout(db, stubProvider('stripe', captured), { id: userId, email: `${userId}@t.io` }, pack.id, 'https://s', 'https://c')
+      await startCreditCheckout(db, stubProvider('waffo', captured), { id: userId, email: `${userId}@t.io` }, pack.id, 'https://s', 'https://c')
       expect(captured[1]?.customerId).toBe('cus_shared_123')
       // The pack price rides along for PayPal's Orders v2 amount.
       expect(captured[1]?.amountUsd).toBe(pack.amountUsd)
     } finally {
-      pack.productIds.stripe = originalStripe
+      pack.productIds.waffo = originalWaffo
       pack.productIds.dodo = originalDodo
       env.BILLING_PROVIDERS = originalProviders
     }
@@ -352,7 +353,7 @@ describe('7. refund clawback retries when the balance drops under it', () => {
 
     // A 1 000-credit pack the buyer has not spent yet.
     await fire(db, {
-      type: 'credits.purchased', eventId: 'evt_cr_race_1', providerId: 'stripe',
+      type: 'credits.purchased', eventId: 'evt_cr_race_1', providerId: 'dodo',
       userId, packId: 'starter', paymentRef,
     }, now)
 
@@ -365,7 +366,7 @@ describe('7. refund clawback retries when the balance drops under it', () => {
         userId,
         granted: 1_000,
         balance: 1_000,
-        idempotencyKey: `refund:stripe:${paymentRef}`,
+        idempotencyKey: `refund:dodo:${paymentRef}`,
         paymentRef,
         now: now + 1_000,
       },
@@ -401,7 +402,7 @@ describe('7. refund clawback retries when the balance drops under it', () => {
     const paymentRef = `pi_cr_race0_${crypto.randomUUID().slice(0, 8)}`
 
     await fire(db, {
-      type: 'credits.purchased', eventId: 'evt_cr_race0_1', providerId: 'stripe',
+      type: 'credits.purchased', eventId: 'evt_cr_race0_1', providerId: 'dodo',
       userId, packId: 'starter', paymentRef,
     }, now)
 
@@ -410,7 +411,7 @@ describe('7. refund clawback retries when the balance drops under it', () => {
         userId,
         granted: 1_000,
         balance: 1_000,
-        idempotencyKey: `refund:stripe:${paymentRef}`,
+        idempotencyKey: `refund:dodo:${paymentRef}`,
         paymentRef,
         now: now + 1_000,
       },
@@ -458,7 +459,7 @@ describe('8. paid-tier upgrades top up the current month exactly once', () => {
 
     // First payment: not entitled → entitled, so this is an activation.
     const activated = await applyDomainEvent(db, {
-      type: 'subscription.upserted', eventId: 'evt_up_1', providerId: 'stripe',
+      type: 'subscription.upserted', eventId: 'evt_up_1', providerId: 'dodo',
       userId, customerId: null, subscriptionId: 'sub_up', status: 'active', plan: 'pro',
       productId: null, currentPeriodEnd: null, cancelAtPeriodEnd: false,
     }, now)
@@ -471,7 +472,7 @@ describe('8. paid-tier upgrades top up the current month exactly once', () => {
 
     // Mid-month upgrade: no activation edge, but the allowance must grow.
     const upgraded = await applyDomainEvent(db, {
-      type: 'subscription.upserted', eventId: 'evt_up_2', providerId: 'stripe',
+      type: 'subscription.upserted', eventId: 'evt_up_2', providerId: 'dodo',
       userId, customerId: null, subscriptionId: 'sub_up', status: 'active', plan: 'enterprise',
       productId: null, currentPeriodEnd: null, cancelAtPeriodEnd: false,
     }, now + 1_000)
@@ -487,7 +488,7 @@ describe('8. paid-tier upgrades top up the current month exactly once', () => {
 
     // A duplicate upgrade event must not grant again.
     const again = await applyDomainEvent(db, {
-      type: 'subscription.upserted', eventId: 'evt_up_3', providerId: 'stripe',
+      type: 'subscription.upserted', eventId: 'evt_up_3', providerId: 'dodo',
       userId, customerId: null, subscriptionId: 'sub_up', status: 'active', plan: 'enterprise',
       productId: null, currentPeriodEnd: null, cancelAtPeriodEnd: false,
     }, now + 2_000)

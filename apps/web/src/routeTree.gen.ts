@@ -30,7 +30,6 @@ import { Route as ApiAvatarsSplatRouteImport } from './routes/api/avatars/$'
 import { Route as ApiWebhooksCreemRouteImport } from './routes/api/webhooks/creem'
 import { Route as ApiWebhooksDodoRouteImport } from './routes/api/webhooks/dodo'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
-import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
 import { Route as ApiWebhooksWaffoRouteImport } from './routes/api/webhooks/waffo'
 import { Route as Char123LocaleChar125authForgotPasswordRouteImport } from './routes/{-$locale}/(auth)/forgot-password'
 import { Route as Char123LocaleChar125authLoginRouteImport } from './routes/{-$locale}/(auth)/login'
@@ -159,11 +158,6 @@ const ApiWebhooksPaypalRoute = ApiWebhooksPaypalRouteImport.update({
   path: '/api/webhooks/paypal',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiWebhooksStripeRoute = ApiWebhooksStripeRouteImport.update({
-  id: '/api/webhooks/stripe',
-  path: '/api/webhooks/stripe',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiWebhooksWaffoRoute = ApiWebhooksWaffoRouteImport.update({
   id: '/api/webhooks/waffo',
   path: '/api/webhooks/waffo',
@@ -270,7 +264,6 @@ export interface FileRoutesByFullPath {
   '/api/webhooks/creem': typeof ApiWebhooksCreemRoute
   '/api/webhooks/dodo': typeof ApiWebhooksDodoRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
-  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/api/webhooks/waffo': typeof ApiWebhooksWaffoRoute
   '/{-$locale}/forgot-password': typeof Char123LocaleChar125authForgotPasswordRoute
   '/{-$locale}/login': typeof Char123LocaleChar125authLoginRoute
@@ -305,7 +298,6 @@ export interface FileRoutesByTo {
   '/api/webhooks/creem': typeof ApiWebhooksCreemRoute
   '/api/webhooks/dodo': typeof ApiWebhooksDodoRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
-  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/api/webhooks/waffo': typeof ApiWebhooksWaffoRoute
   '/{-$locale}/forgot-password': typeof Char123LocaleChar125authForgotPasswordRoute
   '/{-$locale}/login': typeof Char123LocaleChar125authLoginRoute
@@ -344,7 +336,6 @@ export interface FileRoutesById {
   '/api/webhooks/creem': typeof ApiWebhooksCreemRoute
   '/api/webhooks/dodo': typeof ApiWebhooksDodoRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
-  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/api/webhooks/waffo': typeof ApiWebhooksWaffoRoute
   '/{-$locale}/(auth)/forgot-password': typeof Char123LocaleChar125authForgotPasswordRoute
   '/{-$locale}/(auth)/login': typeof Char123LocaleChar125authLoginRoute
@@ -384,7 +375,6 @@ export interface FileRouteTypes {
     | '/api/webhooks/creem'
     | '/api/webhooks/dodo'
     | '/api/webhooks/paypal'
-    | '/api/webhooks/stripe'
     | '/api/webhooks/waffo'
     | '/{-$locale}/forgot-password'
     | '/{-$locale}/login'
@@ -419,7 +409,6 @@ export interface FileRouteTypes {
     | '/api/webhooks/creem'
     | '/api/webhooks/dodo'
     | '/api/webhooks/paypal'
-    | '/api/webhooks/stripe'
     | '/api/webhooks/waffo'
     | '/{-$locale}/forgot-password'
     | '/{-$locale}/login'
@@ -457,7 +446,6 @@ export interface FileRouteTypes {
     | '/api/webhooks/creem'
     | '/api/webhooks/dodo'
     | '/api/webhooks/paypal'
-    | '/api/webhooks/stripe'
     | '/api/webhooks/waffo'
     | '/{-$locale}/(auth)/forgot-password'
     | '/{-$locale}/(auth)/login'
@@ -489,7 +477,6 @@ export interface RootRouteChildren {
   ApiWebhooksCreemRoute: typeof ApiWebhooksCreemRoute
   ApiWebhooksDodoRoute: typeof ApiWebhooksDodoRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
-  ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
   ApiWebhooksWaffoRoute: typeof ApiWebhooksWaffoRoute
 }
 
@@ -640,13 +627,6 @@ declare module '@tanstack/react-router' {
       path: '/api/webhooks/paypal'
       fullPath: '/api/webhooks/paypal'
       preLoaderRoute: typeof ApiWebhooksPaypalRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/webhooks/stripe': {
-      id: '/api/webhooks/stripe'
-      path: '/api/webhooks/stripe'
-      fullPath: '/api/webhooks/stripe'
-      preLoaderRoute: typeof ApiWebhooksStripeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/webhooks/waffo': {
@@ -848,7 +828,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWebhooksCreemRoute: ApiWebhooksCreemRoute,
   ApiWebhooksDodoRoute: ApiWebhooksDodoRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
-  ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
   ApiWebhooksWaffoRoute: ApiWebhooksWaffoRoute,
 }
 export const routeTree = rootRouteImport

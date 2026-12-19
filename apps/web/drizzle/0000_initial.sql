@@ -77,7 +77,7 @@ CREATE INDEX `processed_webhook_events_processed_at_idx` ON `processed_webhook_e
 CREATE TABLE `subscription` (
 	`id` text PRIMARY KEY NOT NULL,
 	`user_id` text NOT NULL,
-	`provider` text DEFAULT 'stripe' NOT NULL,
+	`provider` text NOT NULL,
 	`customer_id` text,
 	`subscription_id` text,
 	`status` text DEFAULT 'none' NOT NULL,

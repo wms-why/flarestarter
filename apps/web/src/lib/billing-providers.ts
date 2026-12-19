@@ -17,7 +17,7 @@
  *
  * Pure data, zero imports: safe for the client bundle.
  */
-export const PROVIDER_IDS = ['stripe', 'waffo', 'creem', 'paypal', 'dodo'] as const
+export const PROVIDER_IDS = ['waffo', 'creem', 'paypal', 'dodo'] as const
 
 export type ProviderId = (typeof PROVIDER_IDS)[number]
 

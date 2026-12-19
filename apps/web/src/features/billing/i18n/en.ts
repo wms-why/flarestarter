@@ -61,7 +61,7 @@ export const en = {
       },
       methods: {
         q: 'Which payment methods can I use?',
-        a: 'Card payments through Stripe, plus Waffo Pancake, Creem and PayPal. The exact list depends on which providers the operator has switched on, and is shown on the checkout page.',
+        a: 'Card payments through Waffo Pancake, Creem, PayPal and Dodo Payments. The exact list depends on which providers the operator has switched on, and is shown on the checkout page.',
       },
       cancel: {
         q: 'Can I cancel at any time?',

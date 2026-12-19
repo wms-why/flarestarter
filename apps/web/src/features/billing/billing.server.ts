@@ -28,7 +28,7 @@ export async function getEntitlementFor(db: DB, userId: string): Promise<Entitle
 /** 定位某事件对应的订阅行。
  *
  *  Waffo / Creem / PayPal 没有我们能预创建的 customer，所以它们靠下单时写进
- *  metadata 的 userId 回传；Stripe 的订阅事件不带任何本地引用，只能按 customerId。
+ *  metadata 的 userId 回传；Dodo 的订阅事件则只带 customerId。
  *  两者皆无的事件无从归属。 */
 async function findRowForEvent(db: DB, event: DomainEvent) {
   if (event.type === 'ignored') return undefined
@@ -169,7 +169,7 @@ async function reverseCreditPurchase(
   if (!probe.results || probe.results.length === 0) return false
 
   // Locate the purchase rows. Prefer the event's own userId (Waffo/Creem/PayPal
-  // echo it back); Stripe's charge.refunded carries only a customerId, which
+  // echo it back); Dodo's refund event carries only a customerId, which
   // usually has no subscription row for a credit buyer — so match on `ref` and
   // narrow by userId only when the event supplies one. The ledger row's own
   // `user_id` is authoritative for which account to debit.
@@ -249,8 +249,7 @@ const NOT_ENTITLED_SQL = or(
  * 写入订阅字段，并**原子地**判定这次写入是否构成一次授权跃迁。
  *
  * 为什么不能「先读快照、再判跃迁、再写」：厂商在首次付款成功时会**同一秒并发**
- * 投递多条订阅事件（Dodo 实测一次首付 4 条，其中 3 条订阅类；Stripe 是 created +
- * updated）。每条事件各走一次 `applyDomainEvent`，若跃迁与否取决于写前读到的
+ * 投递多条订阅事件（Dodo 实测一次首付 4 条，其中 3 条订阅类）。每条事件各走一次 `applyDomainEvent`，若跃迁与否取决于写前读到的
  * `wasPro`，几条同向事件会各自判出一次「从未授权到已授权」，`onProActivated`
  * 这类钩子就重复触发。实测：欢迎邮件发了两封，而同一钩子里带幂等键的积分补发
  * 只生效一次——差别不在事件，在副作用有没有兜底。
@@ -366,7 +365,7 @@ export async function applyDomainEvent(
   const row = await findRowForEvent(db, event)
   if (!row) return null // 无映射的用户/客户 → 忽略
 
-  // 跨厂商守卫：行的 provider 决定谁有权改它。用户可能先用 Stripe 付过、
+  // 跨厂商守卫：行的 provider 决定谁有权改它。用户可能先用 Dodo 付过、
   // 后来换 Waffo 重新付费，旧厂商迟到的事件不得把行改回去（否则一次升级
   // 会因为一条几小时前的旧事件把新订阅降级）。
   if (row.provider !== event.providerId) return null
@@ -447,7 +446,7 @@ export async function applyDomainEvent(
     const recovered = event.status === 'active' || event.status === 'trialing' // 扣款恢复 → 清除失败 flag
     // 厂商侧的 customer id 落库：Dodo 在这里才第一次拿到它（下单时只有邮箱），
     // 而客户门户是按 customer 开 session 的。事件不带 id 时保留行上已有的值，
-    // 别把 Stripe/Waffo 那种「事件无 customer」的厂商洗掉。
+    // 别把 Waffo/PayPal 那种「事件无 customer」的厂商洗掉。
     const customerId = event.customerId ?? row.customerId
     const nowPro = isActivePro({ status: event.status, plan, lifetime: false })
     // 档位跃迁（pro → enterprise）。已授权的行不会命中「未授权 → 已授权」那个
@@ -517,8 +516,7 @@ export async function startCheckout(
   // 取消也要靠它选出正确的适配器。
   const providerChanged = existing != null && existing.provider !== provider.id
   // 换厂商时**不能**把旧厂商的 customer id 交给新厂商的 ensureCustomer：
-  // Stripe 与 Dodo 的 id 都以 `cus_` 开头，前缀分辨不出来，交错了会让建会话 404
-  // （Dodo）或把两个客户绑到一起（Stripe）。
+  // 厂商的 customer id 格式各异，交错了会让建会话 404 或把两个客户绑到一起。
   const customerId = await provider.ensureCustomer(user, providerChanged ? null : (existing?.customerId ?? null))
   if (!existing) {
     await db.insert(subscription).values({
@@ -561,7 +559,7 @@ export async function startCheckout(
  *
  * 与 `startCheckout` 的关键区别：**不写 subscription 表**。Credit pack 是计量
  * 购买，不授予任何 plan 档位；付款归属完全靠 `metadata.userId` 回传（`credits.purchased`
- * 用它定位用户）。只读 subscription 行上的 `customerId` 以便复用 Stripe customer，
+ * 用它定位用户）。只读 subscription 行上的 `customerId` 以便复用 Dodo customer，
  * 但绝不 upsert——否则一个只买 credits 的 free 用户会被记成 `plan: 'free'` 的
  * subscription 行，与「无订阅」的 entitlement 语义冲突。
  *
@@ -585,7 +583,7 @@ export async function startCreditCheckout(
   // 只读：复用已有 customer，但绝不写 subscription 行。
   //
   // `provider` 必须一并选出来：`ensureCustomer` 把 id 交给厂商去建收银台，而
-  // Stripe 与 Dodo 的 id 都以 `cus_` 开头，前缀分辨不出来来源。行属于别的厂商时
+  // 各家 customer id 格式无法互认。行属于别的厂商时
   // 交出去会把两个客户绑在一起（或让建会话 404）——与 `startCheckout` 同一个跨
   // 厂商守卫，这里只是不能写回，所以单纯丢弃。
   const rows = await db.select({ customerId: subscription.customerId, provider: subscription.provider }).from(subscription)
@@ -606,9 +604,8 @@ export async function startCreditCheckout(
     amountUsd: pack.amountUsd,
     // 回传：这三家没有可预建的 customer，这是把付款归属回本地用户的唯一通道。
     //
-    // `productId` **必须**在这里回传：Stripe 的 `checkout.session.completed` 事件体
-    // 不含 line-item price（除非额外 expand），`translateStripeEvent` 无从得知买了
-    // 什么。没有它就退化成 `classifyPurchase('stripe', null) === 'unknown'`，而这
+    // `productId` **必须**在这里回传：`packForProduct` 需要它来判断这是积分包购买。
+    // 没有它就退化成 `classifyPurchase(provider, null) === 'unknown'`，而这
     // 笔交易会被当作终身 Pro 授予——credit pack 被静默错授。
     // `packId` / `kind` 仅供审计与其它 provider 使用，路由只认 `productId`。
     metadata: {
@@ -671,7 +668,7 @@ export async function getProviderForUser(
   }
 }
 
-/** 打开客户门户（Stripe / Dodo / Creem 提供；其余厂商走 `cancelSubscriptionForUser`）。 */
+/** 打开客户门户（Dodo / Creem 提供；其余厂商走 `cancelSubscriptionForUser`）。 */
 export async function openPortal(
   db: DB,
   provider: PaymentProvider,

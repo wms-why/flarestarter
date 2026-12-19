@@ -3,9 +3,9 @@
  *
  * The schema is the single source of truth for what a valid env looks like;
  * `Env` is inferred from it, so the shape and the types never drift. Conditional
- * rules (OAuth pairs, Stripe webhook secret) live in `superRefine`. Soft advice
- * that shouldn't block startup (e.g. Stripe key but no price ids) is returned as
- * `warnings`, since zod issues are all hard errors.
+ * rules (OAuth pairs, Rust core creds) live in `superRefine`. Soft advice
+ * that shouldn't block startup (e.g. a configured provider with no product ids
+ * in plans.config.ts) is returned as `warnings`, since zod issues are all hard errors.
  *
  * `validateEnv` is pure (unit-tested in the node pool); `assertEnvOnce` runs it
  * once per isolate from the server entry — `env` is imported lazily there so the
@@ -64,8 +64,6 @@ const envObject = z.object({
   GOOGLE_CLIENT_SECRET: optional,
   GITHUB_CLIENT_ID: optional,
   GITHUB_CLIENT_SECRET: optional,
-  STRIPE_SECRET_KEY: optional,
-  STRIPE_WEBHOOK_SECRET: optional,
   // Billing — provider roster + per-vendor secrets. Blank keys switch a vendor
   // off; see features/billing/providers/catalog.ts for the gate.
   BILLING_PROVIDERS: optional,
@@ -180,16 +178,6 @@ const envSchema = envObject.superRefine((env, ctx) => {
   if (enabled.includes('creem')) pair('CREEM_API_KEY', 'CREEM_WEBHOOK_SECRET', 'Creem')
   if (enabled.includes('paypal')) pair('PAYPAL_CLIENT_ID', 'PAYPAL_CLIENT_SECRET', 'PayPal')
   if (enabled.includes('dodo')) pair('DODO_PAYMENTS_API_KEY', 'DODO_PAYMENTS_WEBHOOK_KEY', 'Dodo Payments')
-
-  // A Stripe secret key with no webhook secret means webhooks fail signature
-  // verification silently.
-  if (env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['STRIPE_WEBHOOK_SECRET'],
-      message: 'STRIPE_WEBHOOK_SECRET is required when STRIPE_SECRET_KEY is set',
-    })
-  }
 
   // A mode switch is a boolean in string clothing, and a typo ("flase") must not
   // read as the default "on" — that would flip a security control silently.
@@ -369,7 +357,6 @@ export function validateEnv(
 
 /** Secret set each vendor needs before it can be used at all. */
 const REQUIRED_SECRETS: Record<string, string[]> = {
-  stripe: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'],
   // Waffo's private key has two accepted encodings, so either satisfies it.
   waffo: ['WAFFO_MERCHANT_ID', 'WAFFO_WEBHOOK_PUBLIC_KEY'],
   creem: ['CREEM_API_KEY', 'CREEM_WEBHOOK_SECRET'],

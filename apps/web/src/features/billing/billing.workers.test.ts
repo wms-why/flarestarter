@@ -1,6 +1,6 @@
 /**
  * Billing workers integration tests — real Cloudflare D1 (miniflare),
- * injected DomainEvents (no live Stripe calls).
+ * injected DomainEvents (no live Dodo calls).
  *
  * Test intents:
  *  1. Idempotency: second webhook with duplicate eventId is a no-op on subscription
@@ -40,12 +40,12 @@ type OnTransition = NonNullable<Parameters<typeof handleWebhook>[7]>
 /** `handleWebhook` with the vendor id, raw body and headers filled in, so a test
  *  only has to express the event it is about. */
 function fire(db: DB, event: DomainEvent, now: number, apply?: Apply, onTransition?: OnTransition) {
-  return handleWebhook(db, 'stripe', async () => event, 'raw-body', {}, now, apply, onTransition)
+  return handleWebhook(db, 'dodo', async () => event, 'raw-body', {}, now, apply, onTransition)
 }
 
 /** Same, but the provider rejects the delivery (bad signature). */
 function fireRejected(db: DB, now: number) {
-  return handleWebhook(db, 'stripe', async () => { throw new Error('bad sig') }, 'raw-body', {}, now)
+  return handleWebhook(db, 'dodo', async () => { throw new Error('bad sig') }, 'raw-body', {}, now)
 }
 
 // ---------------------------------------------------------------------------
@@ -64,7 +64,7 @@ describe('1. Idempotency: duplicate eventId is a no-op on the subscription row',
 
     // The event would set status=active and plan=pro (priceId provided)
     const upsertedEvent: DomainEvent = {
-      type: 'subscription.upserted', providerId: 'stripe', userId: null,
+      type: 'subscription.upserted', providerId: 'dodo', userId: null,
       eventId,
       customerId,
       subscriptionId: 'sub_idem_1',
@@ -103,7 +103,7 @@ describe('1. Idempotency: duplicate eventId is a no-op on the subscription row',
     const eventRows = await db
       .select()
       .from(processedWebhookEvents)
-      .where(eq(processedWebhookEvents.eventId, `stripe:${eventId}`))
+      .where(eq(processedWebhookEvents.eventId, `dodo:${eventId}`))
     expect(eventRows).toHaveLength(1)
   })
 })
@@ -122,7 +122,7 @@ describe('2. Status transitions change entitlement correctly', () => {
 
     // --- active + priceId → pro ---
     const activeEvent: DomainEvent = {
-      type: 'subscription.upserted', providerId: 'stripe', userId: null,
+      type: 'subscription.upserted', providerId: 'dodo', userId: null,
       eventId: `evt_active_${crypto.randomUUID().slice(0, 8)}`,
       customerId,
       subscriptionId: 'sub_trans_1',
@@ -140,7 +140,7 @@ describe('2. Status transitions change entitlement correctly', () => {
 
     // --- past_due → free (gate closed) ---
     const pastDueEvent: DomainEvent = {
-      type: 'subscription.upserted', providerId: 'stripe', userId: null,
+      type: 'subscription.upserted', providerId: 'dodo', userId: null,
       eventId: `evt_pastdue_${crypto.randomUUID().slice(0, 8)}`,
       customerId,
       subscriptionId: 'sub_trans_1',
@@ -158,7 +158,7 @@ describe('2. Status transitions change entitlement correctly', () => {
 
     // --- deleted → canceled/free ---
     const deletedEvent: DomainEvent = {
-      type: 'subscription.deleted', providerId: 'stripe', userId: null,
+      type: 'subscription.deleted', providerId: 'dodo', userId: null,
       eventId: `evt_deleted_${crypto.randomUUID().slice(0, 8)}`,
       customerId,
       subscriptionId: 'sub_trans_1',
@@ -198,7 +198,7 @@ describe('3. Ownership scoping: users cannot see each other\'s subscriptions', (
       priceId: 'price_pro',
     })
 
-    // Seed B with a subscription row (no Stripe sub, status=none)
+    // Seed B with a subscription row (no Dodo sub, status=none)
     await seedUserAndSubscription(db, {
       userId: userB,
       customerId: `cus_scope_b_${crypto.randomUUID().slice(0, 8)}`,
@@ -235,7 +235,7 @@ describe('4. Unknown customerId is silently ignored', () => {
   test('applyDomainEvent with unknown customerId does not throw and creates no side effect', async () => {
     const db = createDb(env.DB)
     const unknownEvent: DomainEvent = {
-      type: 'subscription.upserted', providerId: 'stripe', userId: null,
+      type: 'subscription.upserted', providerId: 'dodo', userId: null,
       eventId: `evt_unknown_${crypto.randomUUID().slice(0, 8)}`,
       customerId: 'cus_totally_unknown',
       subscriptionId: 'sub_ghost',
@@ -313,7 +313,7 @@ describe('6. Apply failure rolls back the event marker and returns 500, enabling
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
 
     const event: DomainEvent = {
-      type: 'subscription.upserted', providerId: 'stripe', userId: null,
+      type: 'subscription.upserted', providerId: 'dodo', userId: null,
       eventId,
       customerId,
       subscriptionId: 'sub_apfail_1',
@@ -336,7 +336,7 @@ describe('6. Apply failure rolls back the event marker and returns 500, enabling
     const markerRows = await db
       .select()
       .from(processedWebhookEvents)
-      .where(eq(processedWebhookEvents.eventId, `stripe:${eventId}`))
+      .where(eq(processedWebhookEvents.eventId, `dodo:${eventId}`))
     expect(markerRows).toHaveLength(0)
 
     // Subscription must still be 'none' (apply never ran successfully)
@@ -354,7 +354,7 @@ describe('6. Apply failure rolls back the event marker and returns 500, enabling
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
 
     const event: DomainEvent = {
-      type: 'subscription.upserted', providerId: 'stripe', userId: null,
+      type: 'subscription.upserted', providerId: 'dodo', userId: null,
       eventId,
       customerId,
       subscriptionId: 'sub_retry_1',
@@ -376,10 +376,10 @@ describe('6. Apply failure rolls back the event marker and returns 500, enabling
     const markerAfterFailure = await db
       .select()
       .from(processedWebhookEvents)
-      .where(eq(processedWebhookEvents.eventId, `stripe:${eventId}`))
+      .where(eq(processedWebhookEvents.eventId, `dodo:${eventId}`))
     expect(markerAfterFailure).toHaveLength(0)
 
-    // Stripe retry: same eventId, this time use the real default apply (no 6th arg)
+    // Dodo retry: same eventId, this time use the real default apply (no 6th arg)
     const retryStatus = await fire(db, event, now + 1)
     expect(retryStatus).toBe(200)
 
@@ -391,7 +391,7 @@ describe('6. Apply failure rolls back the event marker and returns 500, enabling
     const markerAfterRetry = await db
       .select()
       .from(processedWebhookEvents)
-      .where(eq(processedWebhookEvents.eventId, `stripe:${eventId}`))
+      .where(eq(processedWebhookEvents.eventId, `dodo:${eventId}`))
     expect(markerAfterRetry).toHaveLength(1)
   })
 })
@@ -406,7 +406,7 @@ describe('7. Lifetime purchase', () => {
     const customerId = `cus_life_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
     await fire(db, {
-      type: 'purchase.completed', providerId: 'stripe', userId: null,
+      type: 'purchase.completed', providerId: 'dodo', userId: null,
       eventId: `evt_${crypto.randomUUID().slice(0, 8)}`,
       customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life',
     }, Date.now())
@@ -422,7 +422,7 @@ describe('7. Lifetime purchase', () => {
     const customerId = `cus_liferef_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true })
     await fire(db, {
-      type: 'purchase.refunded', providerId: 'stripe', userId: null,
+      type: 'purchase.refunded', providerId: 'dodo', userId: null,
       eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, paymentRef: null,
     }, Date.now())
     const ent = await getEntitlementFor(db, userId)
@@ -438,11 +438,11 @@ describe('7. Lifetime purchase', () => {
     const canceled: string[] = []
     await applyDomainEvent(
       db,
-      { type: 'purchase.completed', providerId: 'stripe', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' },
+      { type: 'purchase.completed', providerId: 'dodo', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' },
       Date.now(),
       async (id) => { canceled.push(id) },
     )
-    expect(canceled).toEqual(['sub_live']) // the still-billing monthly sub must be canceled at Stripe
+    expect(canceled).toEqual(['sub_live']) // the still-billing monthly sub must be canceled at Dodo
     const ent = await getEntitlementFor(db, userId)
     expect(ent.lifetime).toBe(true)
   })
@@ -455,7 +455,7 @@ describe('7. Lifetime purchase', () => {
     const canceled: string[] = []
     await applyDomainEvent(
       db,
-      { type: 'purchase.completed', providerId: 'stripe', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' },
+      { type: 'purchase.completed', providerId: 'dodo', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' },
       Date.now(),
       async (id) => { canceled.push(id) },
     )
@@ -472,12 +472,12 @@ describe('7. Lifetime purchase', () => {
     await expect(
       applyDomainEvent(
         db,
-        { type: 'purchase.completed', providerId: 'stripe', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' },
+        { type: 'purchase.completed', providerId: 'dodo', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' },
         Date.now(),
-        async () => { throw new Error('stripe down') },
+        async () => { throw new Error('dodo down') },
       ),
-    ).rejects.toThrow('stripe down')
-    // cancel-before-grant: the row must be untouched so Stripe's retry re-runs the whole event
+    ).rejects.toThrow('dodo down')
+    // cancel-before-grant: the row must be untouched so Dodo's retry re-runs the whole event
     const ent = await getEntitlementFor(db, userId)
     expect(ent.lifetime).toBe(false)
   })
@@ -487,7 +487,7 @@ describe('7. Lifetime purchase', () => {
     const userId = `life-pi-${crypto.randomUUID()}`
     const customerId = `cus_pi_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
-    await applyDomainEvent(db, { type: 'purchase.completed', providerId: 'stripe', userId: null, eventId: 'e_pi', customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life_stored' }, Date.now())
+    await applyDomainEvent(db, { type: 'purchase.completed', providerId: 'dodo', userId: null, eventId: 'e_pi', customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life_stored' }, Date.now())
     const [row] = await db.select().from(subscription).where(eq(subscription.customerId, customerId))
     expect(row.lifetimePaymentRef).toBe('pi_life_stored')
   })
@@ -498,7 +498,7 @@ describe('7. Lifetime purchase', () => {
     const customerId = `cus_other_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true, lifetimePaymentRef: 'pi_life_x' })
     // support fully refunds one MONTHLY invoice charge — different payment intent
-    const t = await applyDomainEvent(db, { type: 'purchase.refunded', providerId: 'stripe', userId: null, eventId: 'e_other', customerId, paymentRef: 'pi_monthly_inv' }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'purchase.refunded', providerId: 'dodo', userId: null, eventId: 'e_other', customerId, paymentRef: 'pi_monthly_inv' }, Date.now())
     expect(t).toBeNull()
     const ent = await getEntitlementFor(db, userId)
     expect(ent.lifetime).toBe(true) // lifetime 付款没退，授权不能被别的退款误撤
@@ -509,7 +509,7 @@ describe('7. Lifetime purchase', () => {
     const userId = `life-match-${crypto.randomUUID()}`
     const customerId = `cus_match_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true, lifetimePaymentRef: 'pi_life_y' })
-    const t = await applyDomainEvent(db, { type: 'purchase.refunded', providerId: 'stripe', userId: null, eventId: 'e_match', customerId, paymentRef: 'pi_life_y' }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'purchase.refunded', providerId: 'dodo', userId: null, eventId: 'e_match', customerId, paymentRef: 'pi_life_y' }, Date.now())
     expect(t).toEqual({ kind: 'deactivated', userId, reason: 'refunded' })
     const ent = await getEntitlementFor(db, userId)
     expect(ent.lifetime).toBe(false)
@@ -521,7 +521,7 @@ describe('7. Lifetime purchase', () => {
     const customerId = `cus_guard_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true })
     await fire(db, {
-      type: 'subscription.deleted', providerId: 'stripe', userId: null,
+      type: 'subscription.deleted', providerId: 'dodo', userId: null,
       eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, subscriptionId: 'sub_gone',
     }, Date.now())
     const ent = await getEntitlementFor(db, userId)
@@ -538,7 +538,7 @@ describe('7. Lifetime purchase', () => {
     const customerId = `cus_lifepf_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true })
     await fire(db, {
-      type: 'payment.failed', providerId: 'stripe', userId: null,
+      type: 'payment.failed', providerId: 'dodo', userId: null,
       eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId,
     }, Date.now())
     const ent = await getEntitlementFor(db, userId)
@@ -552,7 +552,7 @@ describe('7. Lifetime purchase', () => {
     const customerId = `cus_ups_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true })
     await fire(db, {
-      type: 'subscription.upserted', providerId: 'stripe', userId: null,
+      type: 'subscription.upserted', providerId: 'dodo', userId: null,
       eventId: `evt_${crypto.randomUUID().slice(0, 8)}`,
       customerId, subscriptionId: 'sub_y', status: 'active', plan: 'pro', productId: 'price_sub',
       currentPeriodEnd: Date.now() + 30 * 24 * 60 * 60 * 1000, cancelAtPeriodEnd: false,
@@ -570,55 +570,55 @@ describe('8. Billing transitions (applyDomainEvent return value)', () => {
   test('purchase.completed on a free row → activated/lifetime', async () => {
     const db = createDb(env.DB); const userId = `tr-life-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
-    const t = await applyDomainEvent(db, { type: 'purchase.completed', providerId: 'stripe', userId: null, eventId: 'e1', customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'purchase.completed', providerId: 'dodo', userId: null, eventId: 'e1', customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' }, Date.now())
     expect(t).toEqual({ kind: 'activated', userId, via: 'lifetime' })
   })
 
   test('purchase.completed when already lifetime → null (no re-activation)', async () => {
     const db = createDb(env.DB); const userId = `tr-life2-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true })
-    const t = await applyDomainEvent(db, { type: 'purchase.completed', providerId: 'stripe', userId: null, eventId: 'e2', customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'purchase.completed', providerId: 'dodo', userId: null, eventId: 'e2', customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' }, Date.now())
     expect(t).toBeNull()
   })
 
   test('purchase.refunded on a lifetime row → deactivated/refunded', async () => {
     const db = createDb(env.DB); const userId = `tr-ref-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true })
-    const t = await applyDomainEvent(db, { type: 'purchase.refunded', providerId: 'stripe', userId: null, eventId: 'e3', customerId, paymentRef: null }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'purchase.refunded', providerId: 'dodo', userId: null, eventId: 'e3', customerId, paymentRef: null }, Date.now())
     expect(t).toEqual({ kind: 'deactivated', userId, reason: 'refunded' })
   })
 
   test('subscription.upserted none→active → activated/subscription', async () => {
     const db = createDb(env.DB); const userId = `tr-sub-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
-    const t = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId: 'e4', customerId, subscriptionId: 'sub_1', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId: 'e4', customerId, subscriptionId: 'sub_1', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false }, Date.now())
     expect(t).toEqual({ kind: 'activated', userId, via: 'subscription' })
   })
 
   test('subscription.upserted active→past_due → deactivated/past_due', async () => {
     const db = createDb(env.DB); const userId = `tr-pd-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', priceId: 'price_pro' })
-    const t = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId: 'e5', customerId, subscriptionId: 'sub_1', status: 'past_due', plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId: 'e5', customerId, subscriptionId: 'sub_1', status: 'past_due', plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false }, Date.now())
     expect(t).toEqual({ kind: 'deactivated', userId, reason: 'past_due' })
   })
 
   test('subscription.deleted on an active row → deactivated/canceled', async () => {
     const db = createDb(env.DB); const userId = `tr-del-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', priceId: 'price_pro' })
-    const t = await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'stripe', userId: null, eventId: 'e6', customerId, subscriptionId: 'sub_1' }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'dodo', userId: null, eventId: 'e6', customerId, subscriptionId: 'sub_1' }, Date.now())
     expect(t).toEqual({ kind: 'deactivated', userId, reason: 'canceled' })
   })
 
   test('subscription.upserted on a lifetime row → null (guard)', async () => {
     const db = createDb(env.DB); const userId = `tr-guard-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true })
-    const t = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId: 'e7', customerId, subscriptionId: 'sub_1', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId: 'e7', customerId, subscriptionId: 'sub_1', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false }, Date.now())
     expect(t).toBeNull()
   })
 })
 
 /**
- * 首次付款成功时厂商会同一秒并发投递多条订阅事件（Dodo 实测 4 条，Stripe 是
+ * 首次付款成功时厂商会同一秒并发投递多条订阅事件（Dodo 实测 4 条，Dodo 是
  * created + updated）。跃迁判定若基于「写前快照」，几条同向事件会各自判出一次
  * activated，`onProActivated` 里的欢迎邮件就会重复。判定因此被塞进 UPDATE 的
  * WHERE 里（见 claimSubscriptionTransition），这组测试固定住它的语义。
@@ -626,7 +626,7 @@ describe('8. Billing transitions (applyDomainEvent return value)', () => {
 describe('8b. Activation is claimed at most once per row', () => {
   const cid = () => `cus_claim_${crypto.randomUUID().slice(0, 8)}`
   const upsert = (customerId: string, eventId: string, userId: string | null = null) => ({
-    type: 'subscription.upserted' as const, providerId: 'stripe' as const, userId,
+    type: 'subscription.upserted' as const, providerId: 'dodo' as const, userId,
     eventId, customerId, subscriptionId: 'sub_c', status: 'active', plan: 'pro' as const,
     productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false,
   })
@@ -677,7 +677,7 @@ describe('8b. Activation is claimed at most once per row', () => {
     const db = createDb(env.DB); const userId = `cl-del-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', subscriptionId: 'sub_c' })
     const deleted = (eventId: string) => ({
-      type: 'subscription.deleted' as const, providerId: 'stripe' as const, userId,
+      type: 'subscription.deleted' as const, providerId: 'dodo' as const, userId,
       eventId, customerId, subscriptionId: 'sub_c',
     })
 
@@ -711,7 +711,7 @@ describe('9. handleWebhook fires onTransition after a successful apply', () => {
     const db = createDb(env.DB); const userId = `ot-${crypto.randomUUID()}`; const customerId = `cus_ot_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
     const calls: unknown[] = []
-    const status = await fire(db, { type: 'purchase.completed', providerId: 'stripe', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' }, Date.now(), applyDomainEvent,
+    const status = await fire(db, { type: 'purchase.completed', providerId: 'dodo', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' }, Date.now(), applyDomainEvent,
         async (_db, t) => { calls.push(t) },
     )
     expect(status).toBe(200)
@@ -721,7 +721,7 @@ describe('9. handleWebhook fires onTransition after a successful apply', () => {
   test('onTransition throwing does NOT fail the webhook (still 200)', async () => {
     const db = createDb(env.DB); const userId = `ot-err-${crypto.randomUUID()}`; const customerId = `cus_oterr_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
-    const status = await fire(db, { type: 'purchase.completed', providerId: 'stripe', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' }, Date.now(), applyDomainEvent,
+    const status = await fire(db, { type: 'purchase.completed', providerId: 'dodo', userId: null, eventId: `evt_${crypto.randomUUID().slice(0, 8)}`, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life' }, Date.now(), applyDomainEvent,
         async () => { throw new Error('hook boom') },
     )
     expect(status).toBe(200)
@@ -746,10 +746,10 @@ describe('14. ignored events: 200 without a marker row (nothing to protect, unbo
     const eventId = `evt_ign_${crypto.randomUUID().slice(0, 8)}`
     const status = await fire(db, { type: 'ignored', eventId }, Date.now())
     expect(status).toBe(200)
-    // Checked under the namespaced key too: `stripe:${id}` must be absent, not
+    // Checked under the namespaced key too: `dodo:${id}` must be absent, not
     // just the bare id, or a stray row would still have been written.
     const markers = await db.select().from(processedWebhookEvents)
-      .where(eq(processedWebhookEvents.eventId, `stripe:${eventId}`))
+      .where(eq(processedWebhookEvents.eventId, `dodo:${eventId}`))
     expect(markers).toHaveLength(0)
   })
 
@@ -760,11 +760,11 @@ describe('14. ignored events: 200 without a marker row (nothing to protect, unbo
     const eventId = `evt_ns_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
     await fire(db, {
-      type: 'purchase.completed', providerId: 'stripe', userId: null,
+      type: 'purchase.completed', providerId: 'dodo', userId: null,
       eventId, customerId, plan: 'pro', productId: 'price_life', paymentRef: 'pi_life',
     }, Date.now())
     const namespaced = await db.select().from(processedWebhookEvents)
-      .where(eq(processedWebhookEvents.eventId, `stripe:${eventId}`))
+      .where(eq(processedWebhookEvents.eventId, `dodo:${eventId}`))
     expect(namespaced).toHaveLength(1)
     // The bare id must NOT exist as a row — that is the collision the namespace
     // prevents.
@@ -779,8 +779,8 @@ describe('14. ignored events: 200 without a marker row (nothing to protect, unbo
 // ---------------------------------------------------------------------------
 describe('15. startCheckout rejects already-subscribed users', () => {
   const fakeProvider: PaymentProvider = {
-    id: 'stripe',
-    displayName: 'Stripe',
+    id: 'dodo',
+    displayName: 'Dodo',
     supportsPortal: true,
     cancelMode: 'at_period_end',
     ensureCustomer: async (_u, existing) => existing ?? 'cus_new',
@@ -823,10 +823,10 @@ describe('15. startCheckout rejects already-subscribed users', () => {
 describe('15b. startCheckout does not hand a foreign customer id to the new provider', () => {
   /** A provider that records what `startCheckout` offered it as the existing
    *  customer id, and mints its own id when offered nothing. */
-  function recordingProvider(id: 'stripe' | 'dodo', seen: (string | null)[], minted: string): PaymentProvider {
+  function recordingProvider(id: 'waffo' | 'dodo', seen: (string | null)[], minted: string): PaymentProvider {
     return {
       id,
-      displayName: id === 'dodo' ? 'Dodo Payments' : 'Stripe',
+      displayName: id === 'dodo' ? 'Dodo Payments' : 'Waffo Pancake',
       supportsPortal: true,
       cancelMode: 'at_period_end',
       ensureCustomer: async (_u, existing) => { seen.push(existing); return existing ?? minted },
@@ -837,14 +837,14 @@ describe('15b. startCheckout does not hand a foreign customer id to the new prov
     }
   }
 
-  test('row owned by Stripe + checkout on Dodo → Dodo is passed null and takes ownership of the row', async () => {
+  test('row owned by Waffo + checkout on Dodo → Dodo is passed null and takes ownership of the row', async () => {
     const db = createDb(env.DB)
     const userId = `sw-${crypto.randomUUID()}`
     const now = Date.now()
-    // The row carries a Stripe customer. Both vendors use a `cus_` prefix, so
-    // nothing about the id's shape reveals that Dodo must not reuse it.
+    // The row carries a Waffo customer; nothing about the id's shape reveals
+    // that Dodo must not reuse it.
     await seedUserAndSubscription(db, {
-      userId, customerId: 'cus_stripe_123', status: 'canceled', plan: 'free',
+      userId, customerId: 'cus_waffo_123', status: 'canceled', plan: 'free', provider: 'waffo',
     })
     const seen: (string | null)[] = []
     await startCheckout(db, recordingProvider('dodo', seen, 'cus_dodo_456'), { id: userId, email: `${userId}@t.io` }, 'pdt_pro', 'https://s', 'https://c', now)
@@ -860,22 +860,22 @@ describe('15b. startCheckout does not hand a foreign customer id to the new prov
     const db = createDb(env.DB)
     const userId = `sw-${crypto.randomUUID()}`
     await seedUserAndSubscription(db, {
-      userId, customerId: 'cus_stripe_123', status: 'canceled', plan: 'free',
+      userId, customerId: 'cus_waffo_123', status: 'canceled', plan: 'free', provider: 'waffo',
     })
     const [seeded] = await db.select().from(subscription).where(eq(subscription.userId, userId))
     const now = seeded.updatedAt.getTime() + 60_000
     const seen: (string | null)[] = []
-    await startCheckout(db, recordingProvider('stripe', seen, 'cus_unused'), { id: userId, email: `${userId}@t.io` }, 'price_pro', 'https://s', 'https://c', now)
+    await startCheckout(db, recordingProvider('waffo', seen, 'cus_unused'), { id: userId, email: `${userId}@t.io` }, 'price_pro', 'https://s', 'https://c', now)
 
-    expect(seen).toEqual(['cus_stripe_123'])
+    expect(seen).toEqual(['cus_waffo_123'])
     const [row] = await db.select().from(subscription).where(eq(subscription.userId, userId))
-    expect(row.provider).toBe('stripe')
-    expect(row.customerId).toBe('cus_stripe_123')
+    expect(row.provider).toBe('waffo')
+    expect(row.customerId).toBe('cus_waffo_123')
     // Nothing changed → no write at all, so `updatedAt` still reads the seed time.
     expect(row.updatedAt.getTime()).toBe(seeded.updatedAt.getTime())
   })
 
-  test('the guard is symmetric: a Dodo-owned row checking out on Stripe is also passed null', async () => {
+  test('the guard is symmetric: a Dodo-owned row checking out on Waffo is also passed null', async () => {
     const db = createDb(env.DB)
     const userId = `sw-${crypto.randomUUID()}`
     await seedUserAndSubscription(db, {
@@ -885,11 +885,11 @@ describe('15b. startCheckout does not hand a foreign customer id to the new prov
     // direction of the switch cannot matter.
     await db.update(subscription).set({ provider: 'dodo' }).where(eq(subscription.userId, userId))
     const seen: (string | null)[] = []
-    await startCheckout(db, recordingProvider('stripe', seen, 'cus_new'), { id: userId, email: `${userId}@t.io` }, 'price_pro', 'https://s', 'https://c', Date.now())
+    await startCheckout(db, recordingProvider('waffo', seen, 'cus_new'), { id: userId, email: `${userId}@t.io` }, 'price_pro', 'https://s', 'https://c', Date.now())
 
     expect(seen).toEqual([null])
     const [row] = await db.select().from(subscription).where(eq(subscription.userId, userId))
-    expect(row.provider).toBe('stripe')
+    expect(row.provider).toBe('waffo')
     expect(row.customerId).toBe('cus_new')
   })
 })
@@ -921,7 +921,7 @@ describe('13. cancelSubscriptionsForUser: account deletion must end live billing
     const db = createDb(env.DB)
     const userId = `del-fail-${crypto.randomUUID()}`
     await seedUserAndSubscription(db, { userId, customerId: `cus_df_${crypto.randomUUID().slice(0, 8)}`, status: 'active', plan: 'pro', subscriptionId: 'sub_del_fail', priceId: 'price_pro' })
-    await expect(cancelSubscriptionsForUser(db, async () => { throw new Error('stripe down') }, userId)).rejects.toThrow('stripe down')
+    await expect(cancelSubscriptionsForUser(db, async () => { throw new Error('dodo down') }, userId)).rejects.toThrow('dodo down')
   })
 })
 
@@ -930,10 +930,10 @@ describe('13. cancelSubscriptionsForUser: account deletion must end live billing
 // ---------------------------------------------------------------------------
 describe('12. Idempotency crash window: a stale pending claim is reclaimed by the retry', () => {
   function activeEvent(eventId: string, customerId: string, now: number): DomainEvent {
-    return { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId, customerId, subscriptionId: 'sub_claim', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: now + 1e9, cancelAtPeriodEnd: false }
+    return { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId, customerId, subscriptionId: 'sub_claim', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: now + 1e9, cancelAtPeriodEnd: false }
   }
 
-  test('marker left pending by a killed run → Stripe retry re-applies instead of dropping the event', async () => {
+  test('marker left pending by a killed run → Dodo retry re-applies instead of dropping the event', async () => {
     const db = createDb(env.DB)
     const userId = `claim-${crypto.randomUUID()}`
     const customerId = `cus_claim_${crypto.randomUUID().slice(0, 8)}`
@@ -942,17 +942,17 @@ describe('12. Idempotency crash window: a stale pending claim is reclaimed by th
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
 
     // simulate: a previous run claimed the event then died before applying (2 min ago)
-    await db.insert(processedWebhookEvents).values({ eventId: `stripe:${eventId}`, processedAt: new Date(now - 120_000), status: 'pending' })
+    await db.insert(processedWebhookEvents).values({ eventId: `dodo:${eventId}`, processedAt: new Date(now - 120_000), status: 'pending' })
 
     const status = await fire(db, activeEvent(eventId, customerId, now), now)
     expect(status).toBe(200)
     const rows = await db.select().from(subscription).where(eq(subscription.userId, userId))
     expect(rows[0]?.status).toBe('active') // the event was actually applied, not acked-and-dropped
-    const [marker] = await db.select().from(processedWebhookEvents).where(eq(processedWebhookEvents.eventId, `stripe:${eventId}`))
+    const [marker] = await db.select().from(processedWebhookEvents).where(eq(processedWebhookEvents.eventId, `dodo:${eventId}`))
     expect(marker.status).toBe('done')
   })
 
-  test('a FRESH pending claim (concurrent twin still running) → 500 without re-applying (Stripe retries later)', async () => {
+  test('a FRESH pending claim (concurrent twin still running) → 500 without re-applying (Dodo retries later)', async () => {
     const db = createDb(env.DB)
     const userId = `twin-${crypto.randomUUID()}`
     const customerId = `cus_twin_${crypto.randomUUID().slice(0, 8)}`
@@ -960,7 +960,7 @@ describe('12. Idempotency crash window: a stale pending claim is reclaimed by th
     const now = Date.now()
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
 
-    await db.insert(processedWebhookEvents).values({ eventId: `stripe:${eventId}`, processedAt: new Date(now - 1_000), status: 'pending' })
+    await db.insert(processedWebhookEvents).values({ eventId: `dodo:${eventId}`, processedAt: new Date(now - 1_000), status: 'pending' })
 
     // 500（而非 200）：认领者若成功，重投会看到 done→200；若认领者被杀，200 会把事件永久弄丢。
     const status = await fire(db, activeEvent(eventId, customerId, now), now)
@@ -978,19 +978,19 @@ describe('12. Idempotency crash window: a stale pending claim is reclaimed by th
     await seedUserAndSubscription(db, { userId, customerId, status: 'none', plan: 'free' })
 
     await fire(db, activeEvent(eventId, customerId, now), now)
-    const [marker] = await db.select().from(processedWebhookEvents).where(eq(processedWebhookEvents.eventId, `stripe:${eventId}`))
+    const [marker] = await db.select().from(processedWebhookEvents).where(eq(processedWebhookEvents.eventId, `dodo:${eventId}`))
     expect(marker.status).toBe('done')
   })
 })
 
 // ---------------------------------------------------------------------------
 // 16. Concurrent/stale Checkout Sessions: the second subscription must be
-// canceled at Stripe, never silently billed (session lives 24h, the checkout
+// canceled at Dodo, never silently billed (session lives 24h, the checkout
 // guard only runs at session-creation time)
 // ---------------------------------------------------------------------------
 describe('16. Concurrent subscriptions are canceled instead of silently billing', () => {
   const mk = (eventId: string, customerId: string, subscriptionId: string, status = 'active', occurredAt?: number): DomainEvent =>
-    ({ type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId, customerId, subscriptionId, status, plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false, occurredAt })
+    ({ type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId, customerId, subscriptionId, status, plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false, occurredAt })
 
   test('upserted for a SECOND subscription while another is active → cancels the incoming one, row untouched', async () => {
     const db = createDb(env.DB)
@@ -1000,7 +1000,7 @@ describe('16. Concurrent subscriptions are canceled instead of silently billing'
     const canceled: string[] = []
     const t = await applyDomainEvent(db, mk('e_dup1', customerId, 'sub_B'), Date.now(), async (id) => { canceled.push(id) })
     expect(t).toBeNull()
-    expect(canceled).toEqual(['sub_B']) // 并发订阅在 Stripe 侧被终止，不入库、不隐形扣费
+    expect(canceled).toEqual(['sub_B']) // 并发订阅在 Dodo 侧被终止，不入库、不隐形扣费
     const [row] = await db.select().from(subscription).where(eq(subscription.customerId, customerId))
     expect(row.subscriptionId).toBe('sub_A')
     expect(row.status).toBe('active')
@@ -1011,7 +1011,7 @@ describe('16. Concurrent subscriptions are canceled instead of silently billing'
     const userId = `dupdel-${crypto.randomUUID()}`
     const customerId = `cus_dupdel_${crypto.randomUUID().slice(0, 8)}`
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', subscriptionId: 'sub_A', priceId: 'price_pro' })
-    const t = await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'stripe', userId: null, eventId: 'e_dup2', customerId, subscriptionId: 'sub_B' }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'dodo', userId: null, eventId: 'e_dup2', customerId, subscriptionId: 'sub_B' }, Date.now())
     expect(t).toBeNull()
     const ent = await getEntitlementFor(db, userId)
     expect(ent.plan).toBe('pro') // 真订阅不被并发订阅的 deleted 回声砸死
@@ -1065,8 +1065,8 @@ describe('17. payment.failed does not advance lastEventAt', () => {
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', subscriptionId: 'sub_ck', priceId: 'price_pro' })
 
     // invoice.payment_failed (T+1s) 先投递；同一时刻的 updated(past_due) (T) 随后到达。
-    await applyDomainEvent(db, { type: 'payment.failed', providerId: 'stripe', userId: null, eventId: 'e_ck_pf', customerId, occurredAt: t + 1000 }, t + 1)
-    const tr = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId: 'e_ck_pd', customerId, subscriptionId: 'sub_ck', status: 'past_due', plan: 'pro', productId: 'price_pro', currentPeriodEnd: null, cancelAtPeriodEnd: false, occurredAt: t }, t + 2)
+    await applyDomainEvent(db, { type: 'payment.failed', providerId: 'dodo', userId: null, eventId: 'e_ck_pf', customerId, occurredAt: t + 1000 }, t + 1)
+    const tr = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId: 'e_ck_pd', customerId, subscriptionId: 'sub_ck', status: 'past_due', plan: 'pro', productId: 'price_pro', currentPeriodEnd: null, cancelAtPeriodEnd: false, occurredAt: t }, t + 2)
 
     expect(tr).toEqual({ kind: 'deactivated', userId, reason: 'past_due' }) // 降级不被 invoice 流时间戳丢弃
     const ent = await getEntitlementFor(db, userId)
@@ -1080,15 +1080,15 @@ describe('17. payment.failed does not advance lastEventAt', () => {
     const customerId = `cus_ghost_${crypto.randomUUID().slice(0, 8)}`
     const t = Date.now()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', subscriptionId: 'sub_g', priceId: 'price_pro' })
-    await applyDomainEvent(db, { type: 'payment.failed', providerId: 'stripe', userId: null, eventId: 'e_g_pf', customerId, occurredAt: t }, t)
-    await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'stripe', userId: null, eventId: 'e_g_del', customerId, subscriptionId: 'sub_g', occurredAt: t + 1000 }, t + 1)
+    await applyDomainEvent(db, { type: 'payment.failed', providerId: 'dodo', userId: null, eventId: 'e_g_pf', customerId, occurredAt: t }, t)
+    await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'dodo', userId: null, eventId: 'e_g_del', customerId, subscriptionId: 'sub_g', occurredAt: t + 1000 }, t + 1)
     const ent = await getEntitlementFor(db, userId)
     expect(ent.paymentFailed).toBe(false) // 订阅已死，横幅不跟免费用户一辈子
   })
 })
 
 // ---------------------------------------------------------------------------
-// 11. Out-of-order delivery guard (Stripe does not guarantee event order)
+// 11. Out-of-order delivery guard (Dodo does not guarantee event order)
 // ---------------------------------------------------------------------------
 describe('11. Out-of-order delivery: stale subscription events are ignored', () => {
   test('a retry-delayed subscription.updated(active) arriving AFTER deleted does not resurrect Pro', async () => {
@@ -1098,9 +1098,9 @@ describe('11. Out-of-order delivery: stale subscription events are ignored', () 
     const t = Date.now()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', subscriptionId: 'sub_ooo', priceId: 'price_pro' })
 
-    await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'stripe', userId: null, eventId: 'e_del', customerId, subscriptionId: 'sub_ooo', occurredAt: t }, t)
-    // the older 'active' update (occurred BEFORE the deletion) arrives late via a Stripe retry
-    const tr = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId: 'e_stale', customerId, subscriptionId: 'sub_ooo', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: t + 1e9, cancelAtPeriodEnd: false, occurredAt: t - 60_000 }, t + 1)
+    await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'dodo', userId: null, eventId: 'e_del', customerId, subscriptionId: 'sub_ooo', occurredAt: t }, t)
+    // the older 'active' update (occurred BEFORE the deletion) arrives late via a Dodo retry
+    const tr = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId: 'e_stale', customerId, subscriptionId: 'sub_ooo', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: t + 1e9, cancelAtPeriodEnd: false, occurredAt: t - 60_000 }, t + 1)
 
     expect(tr).toBeNull()
     const ent = await getEntitlementFor(db, userId)
@@ -1115,8 +1115,8 @@ describe('11. Out-of-order delivery: stale subscription events are ignored', () 
     const t = Date.now()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', subscriptionId: 'sub_old', priceId: 'price_pro' })
 
-    await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'stripe', userId: null, eventId: 'e_del2', customerId, subscriptionId: 'sub_old', occurredAt: t }, t)
-    const tr = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId: 'e_new', customerId, subscriptionId: 'sub_new', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: t + 1e9, cancelAtPeriodEnd: false, occurredAt: t + 60_000 }, t + 1)
+    await applyDomainEvent(db, { type: 'subscription.deleted', providerId: 'dodo', userId: null, eventId: 'e_del2', customerId, subscriptionId: 'sub_old', occurredAt: t }, t)
+    const tr = await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId: 'e_new', customerId, subscriptionId: 'sub_new', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: t + 1e9, cancelAtPeriodEnd: false, occurredAt: t + 60_000 }, t + 1)
 
     expect(tr).toEqual({ kind: 'activated', userId, via: 'subscription' })
     const ent = await getEntitlementFor(db, userId)
@@ -1131,8 +1131,8 @@ describe('11. Out-of-order delivery: stale subscription events are ignored', () 
     await seedUserAndSubscription(db, { userId, customerId, status: 'past_due', plan: 'pro', subscriptionId: 'sub_pf', priceId: 'price_pro' })
 
     // recovery applied first (newer), then the older failure arrives late
-    await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId: 'e_rec', customerId, subscriptionId: 'sub_pf', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: t + 1e9, cancelAtPeriodEnd: false, occurredAt: t }, t)
-    const tr = await applyDomainEvent(db, { type: 'payment.failed', providerId: 'stripe', userId: null, eventId: 'e_pf_stale', customerId, occurredAt: t - 60_000 }, t + 1)
+    await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId: 'e_rec', customerId, subscriptionId: 'sub_pf', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: t + 1e9, cancelAtPeriodEnd: false, occurredAt: t }, t)
+    const tr = await applyDomainEvent(db, { type: 'payment.failed', providerId: 'dodo', userId: null, eventId: 'e_pf_stale', customerId, occurredAt: t - 60_000 }, t + 1)
 
     expect(tr).toBeNull()
     const ent = await getEntitlementFor(db, userId)
@@ -1150,7 +1150,7 @@ describe('10. Payment failure signal sets/clears paymentFailedAt', () => {
     const db = createDb(env.DB); const userId = `pf-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', priceId: 'price_pro' })
     const now = Date.now()
-    const t = await applyDomainEvent(db, { type: 'payment.failed', providerId: 'stripe', userId: null, eventId: `epf_${crypto.randomUUID().slice(0, 8)}`, customerId }, now)
+    const t = await applyDomainEvent(db, { type: 'payment.failed', providerId: 'dodo', userId: null, eventId: `epf_${crypto.randomUUID().slice(0, 8)}`, customerId }, now)
     expect(t).toEqual({ kind: 'payment_failed', userId })
     const row = (await db.select().from(subscription).where(eq(subscription.customerId, customerId)))[0]
     expect(row.paymentFailedAt).toBe(now)
@@ -1159,8 +1159,8 @@ describe('10. Payment failure signal sets/clears paymentFailedAt', () => {
   test('recovery: subscription.upserted back to active clears paymentFailedAt', async () => {
     const db = createDb(env.DB); const userId = `pf-rec-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'past_due', plan: 'pro', priceId: 'price_pro' })
-    await applyDomainEvent(db, { type: 'payment.failed', providerId: 'stripe', userId: null, eventId: `epf_${crypto.randomUUID().slice(0, 8)}`, customerId }, Date.now())
-    await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'stripe', userId: null, eventId: `eup_${crypto.randomUUID().slice(0, 8)}`, customerId, subscriptionId: 'sub_1', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false }, Date.now())
+    await applyDomainEvent(db, { type: 'payment.failed', providerId: 'dodo', userId: null, eventId: `epf_${crypto.randomUUID().slice(0, 8)}`, customerId }, Date.now())
+    await applyDomainEvent(db, { type: 'subscription.upserted', providerId: 'dodo', userId: null, eventId: `eup_${crypto.randomUUID().slice(0, 8)}`, customerId, subscriptionId: 'sub_1', status: 'active', plan: 'pro', productId: 'price_pro', currentPeriodEnd: Date.now() + 1e9, cancelAtPeriodEnd: false }, Date.now())
     const row = (await db.select().from(subscription).where(eq(subscription.customerId, customerId)))[0]
     expect(row.paymentFailedAt).toBeNull()
   })
@@ -1168,7 +1168,7 @@ describe('10. Payment failure signal sets/clears paymentFailedAt', () => {
   test('getEntitlementFor forwards paymentFailed after a failed payment', async () => {
     const db = createDb(env.DB); const userId = `pf-ent-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'past_due', plan: 'pro', priceId: 'price_pro' })
-    await applyDomainEvent(db, { type: 'payment.failed', providerId: 'stripe', userId: null, eventId: `epf_${crypto.randomUUID().slice(0, 8)}`, customerId }, Date.now())
+    await applyDomainEvent(db, { type: 'payment.failed', providerId: 'dodo', userId: null, eventId: `epf_${crypto.randomUUID().slice(0, 8)}`, customerId }, Date.now())
     const ent = await getEntitlementFor(db, userId)
     expect(ent.paymentFailed).toBe(true)
   })
@@ -1176,7 +1176,7 @@ describe('10. Payment failure signal sets/clears paymentFailedAt', () => {
   test('payment.failed on a lifetime row → null (no recurring payment concept)', async () => {
     const db = createDb(env.DB); const userId = `pf-life-${crypto.randomUUID()}`; const customerId = cid()
     await seedUserAndSubscription(db, { userId, customerId, status: 'active', plan: 'pro', lifetime: true })
-    const t = await applyDomainEvent(db, { type: 'payment.failed', providerId: 'stripe', userId: null, eventId: `epf_${crypto.randomUUID().slice(0, 8)}`, customerId }, Date.now())
+    const t = await applyDomainEvent(db, { type: 'payment.failed', providerId: 'dodo', userId: null, eventId: `epf_${crypto.randomUUID().slice(0, 8)}`, customerId }, Date.now())
     expect(t).toBeNull()
   })
 })
@@ -1189,8 +1189,8 @@ describe('10. Payment failure signal sets/clears paymentFailedAt', () => {
 describe('17. cancelSubscriptionForUser records intent, never a terminal state', () => {
   const cid = () => `cus_can_${crypto.randomUUID().slice(0, 8)}`
   const cancelProvider = (mode: 'immediate' | 'at_period_end', calls: string[]): PaymentProvider => ({
-    id: 'stripe',
-    displayName: 'Stripe',
+    id: 'dodo',
+    displayName: 'Dodo',
     supportsPortal: false,
     cancelMode: mode,
     ensureCustomer: async (_u, e) => e ?? 'cus_x',
@@ -1246,7 +1246,7 @@ describe('17. cancelSubscriptionForUser records intent, never a terminal state',
     await cancelSubscriptionForUser(db, cancelProvider('immediate', []), userId, Date.now())
 
     await applyDomainEvent(db, {
-      type: 'subscription.deleted', providerId: 'stripe', userId: null,
+      type: 'subscription.deleted', providerId: 'dodo', userId: null,
       eventId: `edel_${crypto.randomUUID().slice(0, 8)}`, customerId, subscriptionId: 'sub_live',
     }, Date.now())
 
@@ -1298,7 +1298,7 @@ describe('18. an unresolvable product id is refused, not silently downgraded', (
     console.error = (...a: unknown[]) => { errs.push(a) }
     try {
       await applyDomainEvent(db, {
-        type: 'subscription.upserted', providerId: 'stripe', userId: null,
+        type: 'subscription.upserted', providerId: 'dodo', userId: null,
         eventId: `eorp_${crypto.randomUUID().slice(0, 8)}`, customerId,
         subscriptionId: 'sub_orphan', status: 'active', plan: null,
         productId: 'price_NOT_IN_PLANS', currentPeriodEnd: null, cancelAtPeriodEnd: false,
@@ -1326,7 +1326,7 @@ describe('18. an unresolvable product id is refused, not silently downgraded', (
     console.error = (...a: unknown[]) => { errs.push(a) }
     try {
       await applyDomainEvent(db, {
-        type: 'subscription.upserted', providerId: 'stripe', userId: null,
+        type: 'subscription.upserted', providerId: 'dodo', userId: null,
         eventId: `ekn_${crypto.randomUUID().slice(0, 8)}`, customerId,
         subscriptionId: 'sub_known', status: 'active', plan: 'pro',
         productId: 'price_anything', currentPeriodEnd: null, cancelAtPeriodEnd: false,
@@ -1348,7 +1348,7 @@ describe('16. stale webhook claims cannot be double-applied', () => {
     return {
       type: 'subscription.upserted',
       eventId,
-      providerId: 'stripe',
+      providerId: 'dodo',
       userId,
       customerId: null,
       subscriptionId: 'sub_takeover',
@@ -1365,7 +1365,7 @@ describe('16. stale webhook claims cannot be double-applied', () => {
     const userId = `tk-${crypto.randomUUID()}`
     await seedUserAndSubscription(db, { userId, customerId: `cus_tk_${crypto.randomUUID().slice(0, 8)}` })
     const now = Date.now()
-    const eventId = `stripe:evt_tk_${crypto.randomUUID()}`
+    const eventId = `dodo:evt_tk_${crypto.randomUUID()}`
     // A dead execution: claimed five minutes ago, never finalized.
     await db.insert(processedWebhookEvents).values({
       eventId,
@@ -1381,8 +1381,8 @@ describe('16. stale webhook claims cannot be double-applied', () => {
     }
 
     const statuses = await Promise.all([
-      fire(db, upsert(userId, eventId.slice('stripe:'.length)), now, slowApply),
-      fire(db, upsert(userId, eventId.slice('stripe:'.length)), now + 10, slowApply),
+      fire(db, upsert(userId, eventId.slice('dodo:'.length)), now, slowApply),
+      fire(db, upsert(userId, eventId.slice('dodo:'.length)), now + 10, slowApply),
     ])
 
     // The CAS is the point: only one of the two can win the takeover, so the
@@ -1399,7 +1399,7 @@ describe('16. stale webhook claims cannot be double-applied', () => {
     const userId = `tk-live-${crypto.randomUUID()}`
     await seedUserAndSubscription(db, { userId, customerId: `cus_tkl_${crypto.randomUUID().slice(0, 8)}` })
     const now = Date.now()
-    const eventId = `stripe:evt_tkl_${crypto.randomUUID()}`
+    const eventId = `dodo:evt_tkl_${crypto.randomUUID()}`
     await db.insert(processedWebhookEvents).values({
       eventId,
       processedAt: new Date(now - 1_000), // 1s ago: still in flight
@@ -1407,7 +1407,7 @@ describe('16. stale webhook claims cannot be double-applied', () => {
     })
 
     let applied = 0
-    const status = await fire(db, upsert(userId, eventId.slice('stripe:'.length)), now, async () => {
+    const status = await fire(db, upsert(userId, eventId.slice('dodo:'.length)), now, async () => {
       applied++
       return null
     })

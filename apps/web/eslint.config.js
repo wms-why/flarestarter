@@ -113,7 +113,7 @@ export default tseslint.config(
      * 测试里的 `any` 只用在一种地方：给第三方 payload 搭**局部** fixture
      * （`const ev: any = { id, type, data: { object: … } }`）。
      *
-     * Stripe / 各计费商 SDK 的事件类型是全字段必填的联合体，写全一个
+     * 各计费商 SDK 的事件类型是全字段必填的联合体，写全一个
      * `invoice.paid` 要 20 行和 TypeScript 无关的噪音；真正的边界在 src 里，
      * 那里 `no-explicit-any` 是 error。所以只对测试文件关掉这一条，而不是
      * 改成 warn —— warn 等于没人看。

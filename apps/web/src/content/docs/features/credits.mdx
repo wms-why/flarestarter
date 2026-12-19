@@ -137,7 +137,7 @@ if (!res.ok) throw new Error('not enough credits')
 ```ts
 export const creditPacks = [
   { id: 'starter', name: { en: 'Starter pack', zh: '入门包' }, credits: 1_000, amountUsd: 5,
-    productIds: { stripe: 'price_…', waffo: '', creem: '', paypal: '', dodo: '' } },
+    productIds: { waffo: '', creem: '', paypal: '', dodo: '' } },
   // growth / scale …
 ]
 ```
@@ -146,9 +146,9 @@ export const creditPacks = [
 - `productIds[provider]` 为空串 = 该服务商**没有这个包的商品**,按钮消失而不是报错。
 - `packForProduct(providerId, productId)` 是 webhook 路由的**唯一权威**:决定这笔购买是不是积分包的,是**服务商回传的商品 ID**,不是客户端任何字段。
 
-**Stripe 的特殊之处**:`checkout.session.completed` 事件体里**没有 line-item price**(除非额外 expand),所以 Stripe 这条链路唯一能拿到商品 ID 的地方,是**我们在建会话时自己写进 metadata 的 `productId`**。因此 `startCreditCheckout` 必须把 `productId` 一并写进 `metadata`——少了它,webhook 就无法分辨「买了积分包」还是「买了套餐」,会把积分订单错授成终身 Pro。
+`startCreditCheckout` 必须把 `productId` 一并写进 `metadata`——部分厂商的购买事件体里**没有 line-item price**,少了它,webhook 就无法分辨「买了积分包」还是「买了套餐」,会把积分订单错授成终身 Pro。
 
-为防配置错误,`translateStripeEvent` 在遇到 `metadata.kind === 'credits'` 但 `productId` 解析不到任何积分包时(包的 Stripe 商品 ID 是空串或改了名),**显式忽略并打错误日志**(而不是落回终身授予),交人工对账。
+为防配置错误,`classifyPurchase` 在遇到 `metadata.kind === 'credits'` 但 `productId` 解析不到任何积分包时(包的商品 ID 是空串或改了名),**显式忽略并打错误日志**(而不是落回终身授予),交人工对账。
 
 能否购买由 **`resolveCreditPack(env, pack, provider)`** 一处判定,按顺序检查:服务商开关 → 密钥 → 该包该服务商的商品 ID → PayPal 的 `P-` 前缀守卫(`P-` 是订阅计划 ID,走订阅路径,不是积分路径)。**页面渲染按钮和 `startCreditPurchase` 建会话调用的是同一个函数**,所以「能点的按钮」和「点了真能付」不可能不一致。
 

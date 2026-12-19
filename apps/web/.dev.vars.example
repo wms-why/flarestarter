@@ -50,7 +50,7 @@ GITHUB_CLIENT_SECRET=
 
 # ── Billing ──────────────────────────────────────────────────────────────────
 # Which vendors the checkout offers: comma-separated subset of
-#   stripe,waffo,creem,paypal,dodo
+#   waffo,creem,paypal,dodo
 # Blank = all of them (each still hidden until its secrets are set). An unknown
 # token is a boot error, not a silent no-op.
 BILLING_PROVIDERS=
@@ -63,9 +63,6 @@ PAYPAL_ENV=
 DODO_ENV=
 
 # Per-vendor secrets. Empty = that vendor is off (see features/billing/providers).
-# Stripe: forward webhooks locally with `stripe listen --forward-to localhost:3000/api/webhooks/stripe`.
-STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
 WAFFO_MERCHANT_ID=
 # Waffo accepts the private key as a PEM string or as its base64 (multi-line
 # values break `.dev.vars`, hence the second form). Either one satisfies the pair.

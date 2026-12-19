@@ -30,11 +30,11 @@ describe('catalog covers every provider', () => {
 })
 
 describe('hosted portal support', () => {
-  // Stripe, Dodo and Creem all mint their session per customer. Waffo could, but
+  // Dodo and Creem both mint their session per customer. Waffo could, but
   // the id it needs never reaches us; PayPal has no such API at all.
-  test('exactly Stripe, Creem and Dodo have one', () => {
+  test('exactly Creem and Dodo have one', () => {
     const withPortal = PROVIDER_IDS.filter((id) => PROVIDER_CATALOG[id].supportsPortal)
-    expect(withPortal.sort()).toEqual<ProviderId[]>(['creem', 'dodo', 'stripe'])
+    expect(withPortal.sort()).toEqual<ProviderId[]>(['creem', 'dodo'])
   })
 
   test('the two without one are the two we cancel in-app for', () => {
@@ -44,12 +44,11 @@ describe('hosted portal support', () => {
 })
 
 describe('cancellation timing', () => {
-  test('period end for Stripe / Creem / Dodo, immediate for Waffo / PayPal', () => {
+  test('period end for Creem / Dodo, immediate for Waffo / PayPal', () => {
     const timing = Object.fromEntries(
       PROVIDER_IDS.map((id) => [id, PROVIDER_CATALOG[id].cancelMode]),
     )
     expect(timing).toEqual({
-      stripe: 'at_period_end',
       waffo: 'immediate',
       creem: 'at_period_end',
       paypal: 'immediate',

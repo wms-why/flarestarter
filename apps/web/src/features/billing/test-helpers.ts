@@ -8,6 +8,7 @@
  * Provides `seedUserAndSubscription` (a user row + subscription row).
  */
 import type { DB } from '@/db/client'
+import type { ProviderId } from './providers/catalog'
 import { subscription } from './billing.schema'
 
 // ---------------------------------------------------------------------------
@@ -23,6 +24,7 @@ export interface SeedOptions {
   priceId?: string
   lifetime?: boolean
   lifetimePaymentRef?: string
+  provider?: ProviderId
 }
 
 export async function seedUserAndSubscription(
@@ -39,6 +41,7 @@ export async function seedUserAndSubscription(
     priceId,
     lifetime = false,
     lifetimePaymentRef,
+    provider = 'dodo',
   } = opts
 
   const now = Date.now()
@@ -57,7 +60,7 @@ export async function seedUserAndSubscription(
   await db.insert(subscription).values({
     id: subscriptionRowId,
     userId,
-    provider: 'stripe',
+    provider,
     customerId,
     subscriptionId: subscriptionId ?? undefined,
     status,

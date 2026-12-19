@@ -56,9 +56,9 @@ npx wrangler secret put GOOGLE_CLIENT_ID --env production
 npx wrangler secret put GOOGLE_CLIENT_SECRET --env production
 npx wrangler secret put GITHUB_CLIENT_ID --env production
 npx wrangler secret put GITHUB_CLIENT_SECRET --env production
-# Stripe 计费
-npx wrangler secret put STRIPE_SECRET_KEY --env production
-npx wrangler secret put STRIPE_WEBHOOK_SECRET --env production
+# 计费(可选;按你在 BILLING_PROVIDERS 启用的服务商填,见 docs/features/billing)
+# npx wrangler secret put DODO_PAYMENTS_API_KEY --env production
+# npx wrangler secret put DODO_PAYMENTS_WEBHOOK_KEY --env production
 # 可选:Turnstile bot 防护(两个 key 都设才生效;见 安全加固)
 npx wrangler secret put TURNSTILE_SECRET_KEY --env production
 # 可选:Sentry 错误上报(见 可观测性)
@@ -96,7 +96,7 @@ npx wrangler secret put SENTRY_DSN --env production
 
 - `TURNSTILE_SITE_KEY`(Turnstile 站点 key)
 - `AUTH_EMAIL_VERIFY`(是否强制注册邮箱验证;留空 = `true`,设 `false` 则注册完直接进后台)
-- `BILLING_PROVIDERS`(启用哪些支付服务商,如 `stripe,waffo`;不设 = 各家全开,各家仍受密钥门控)
+- `BILLING_PROVIDERS`(启用哪些支付服务商,如 `waffo,creem`;不设 = 各家全开,各家仍受密钥门控)
 - 商品 ID **不在环境变量里**,写在 `src/features/billing/plans.config.ts` 各档的 `productIds`,随代码一起部署
 - `BETTER_AUTH_URL` —— 设为你的线上域名,例如 `https://flarestarter.example.com`。首次只发
   workers.dev 时还没有自定义域,可先填可预测的 `https://flarestarter-production.<你的子域>.workers.dev`,
@@ -113,12 +113,9 @@ npx wrangler secret put SENTRY_DSN --env production
 SEO 输出的链接会错(详见 [国际化与 SEO](/docs/features/i18n))。
 </Callout>
 
-**Stripe webhook**:在 Stripe Dashboard 为线上域名创建 endpoint
-`https://<域名>/api/webhooks/stripe`,订阅事件 `customer.subscription.created`、
-`customer.subscription.updated`、`customer.subscription.deleted`、
-`checkout.session.completed`、`checkout.session.async_payment_succeeded`、
-`charge.refunded`、`invoice.payment_failed`;创建后把签名密钥(`whsec_…`)用上面的
-`STRIPE_WEBHOOK_SECRET` 命令写入。
+**Webhook**:每家服务商一个回调路由 `https://<域名>/api/webhooks/<provider>`(见
+[计费](/docs/features/billing)),在对应服务商后台配置回调地址并把签名密钥用 `wrangler secret put`
+写入。
 
 **运营后台**:`npx wrangler secret put ADMIN_EMAILS --env production`(逗号分隔的管理员
 邮箱);详见 [基础 Admin](/docs/features/admin)。

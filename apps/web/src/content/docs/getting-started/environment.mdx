@@ -106,24 +106,9 @@ description: 了解 FlareStarter 需要配置哪些环境变量以及它们的�
   }}
 />
 
-## 支付 (Stripe)
-用于计费和订阅。
-<TypeTable
-  type={{
-    STRIPE_SECRET_KEY: {
-      description: 'Stripe 的 Secret Key，用于服务端调用 Stripe API',
-      type: 'string',
-    },
-    STRIPE_WEBHOOK_SECRET: {
-      description: 'Stripe Webhook 签名密钥，用于校验回调真实性',
-      type: 'string',
-    },
-    VITE_STRIPE_PUBLISHABLE_KEY: {
-      description: '暴露给客户端的 Stripe Publishable Key',
-      type: 'string',
-    },
-  }}
-/>
+## 支付
+
+计费服务商(Waffo / Creem / PayPal / Dodo Payments)的密钥与非密钥变量见 [计费](/docs/features/billing)。
 
 ## 安全与防护 (Turnstile)
 替代 Google reCAPTCHA 的无感人机验证。

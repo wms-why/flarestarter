@@ -329,7 +329,7 @@ describe('CREDITS_ENABLED switch', () => {
         userId,
         delta: 40,
         kind: 'purchase',
-        idempotencyKey: `credits:stripe:pi_off_${userId}`,
+        idempotencyKey: `credits:dodo:pi_off_${userId}`,
         ref: `pi_off_${userId}`,
       }, OCTOBER)
       expect(granted.granted).toBe(true)

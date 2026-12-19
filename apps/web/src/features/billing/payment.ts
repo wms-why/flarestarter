@@ -49,7 +49,7 @@ export interface PaymentProvider {
   readonly id: ProviderId
   readonly displayName: string
   /** Whether the vendor ships a hosted self-service billing portal
-   *  (Stripe, Dodo, Creem). */
+   *  (Dodo, Creem). */
   readonly supportsPortal: boolean
   /** Whether cancelling ends access now or at the end of the paid period. */
   readonly cancelMode: 'immediate' | 'at_period_end'
@@ -58,8 +58,8 @@ export interface PaymentProvider {
    * Resolve the vendor-side customer id for this user.
    *
    * `existingCustomerId` is only ever an id minted by **this** vendor
-   * (`startCheckout` passes null when the row belongs to another provider — both
-   * Stripe and Dodo use a `cus_` prefix, so an id cannot be told apart by shape).
+   * (`startCheckout` passes null when the row belongs to another provider — a
+   * customer id cannot be told apart by shape alone).
    * `name` is optional because the user record may not carry one; vendors that
    * require it fall back to the email local part.
    */

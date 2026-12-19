@@ -18,8 +18,6 @@ import { packById, packForProduct, configuredPackProviders, creditPacks } from '
 import type { BillingEnv } from '../billing/providers/registry'
 
 const ALL_SECRETS: BillingEnv = {
-  STRIPE_SECRET_KEY: 'sk_test_1',
-  STRIPE_WEBHOOK_SECRET: 'whsec_stripe',
   WAFFO_MERCHANT_ID: 'MER_abc',
   WAFFO_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----',
   WAFFO_WEBHOOK_PUBLIC_KEY: '-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----',
@@ -30,7 +28,7 @@ const ALL_SECRETS: BillingEnv = {
   PAYPAL_WEBHOOK_ID: 'WH-1',
 }
 
-const SECRETS_ENV: BillingEnv = { ...ALL_SECRETS, BILLING_PROVIDERS: 'stripe,waffo,creem,paypal' }
+const SECRETS_ENV: BillingEnv = { ...ALL_SECRETS, BILLING_PROVIDERS: 'waffo,creem,paypal' }
 
 // ---------------------------------------------------------------------------
 // periodKeyFor
@@ -131,26 +129,26 @@ describe('upgradeDeltaFor', () => {
 describe('classifyPurchase', () => {
   test('a configured credit-pack product id → credits with the pack', () => {
     // The shipped packs have all-empty productIds, so give the real 'starter'
-    // pack a Stripe product id for this test, then restore it.
+    // pack a Creem product id for this test, then restore it.
     const pack = creditPacks.find((p) => p.id === 'starter')!
-    const original = pack.productIds.stripe
-    pack.productIds.stripe = 'price_starter'
+    const original = pack.productIds.creem
+    pack.productIds.creem = 'prod_starter'
     try {
-      expect(classifyPurchase('stripe', 'price_starter')).toEqual({ kind: 'credits', pack })
+      expect(classifyPurchase('creem', 'prod_starter')).toEqual({ kind: 'credits', pack })
     } finally {
-      pack.productIds.stripe = original
+      pack.productIds.creem = original
     }
   })
 
   test('a non-pack product id → lifetime', () => {
-    expect(classifyPurchase('stripe', 'price_pro')).toEqual({ kind: 'lifetime' })
+    expect(classifyPurchase('creem', 'prod_pro')).toEqual({ kind: 'lifetime' })
     expect(classifyPurchase('paypal', 'P-ABC')).toEqual({ kind: 'lifetime' })
   })
 
   test('a null or empty product id → unknown', () => {
-    expect(classifyPurchase('stripe', null)).toEqual({ kind: 'unknown' })
-    expect(classifyPurchase('stripe', undefined)).toEqual({ kind: 'unknown' })
-    expect(classifyPurchase('stripe', '')).toEqual({ kind: 'unknown' })
+    expect(classifyPurchase('creem', null)).toEqual({ kind: 'unknown' })
+    expect(classifyPurchase('creem', undefined)).toEqual({ kind: 'unknown' })
+    expect(classifyPurchase('creem', '')).toEqual({ kind: 'unknown' })
   })
 })
 
@@ -162,20 +160,20 @@ describe('resolveCreditPack', () => {
     ({ id: 'starter', name: { en: 'Starter', zh: '入门包' }, credits: 1_000, amountUsd: 5, productIds })
 
   test('a disabled provider is refused with the BILLING_PROVIDERS reason', () => {
-    const r = resolveCreditPack({ ...SECRETS_ENV, BILLING_PROVIDERS: 'stripe' }, packWith({ paypal: 'CRED-1' }), 'paypal')
+    const r = resolveCreditPack({ ...SECRETS_ENV, BILLING_PROVIDERS: 'creem' }, packWith({ paypal: 'CRED-1' }), 'paypal')
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.reason).toContain('BILLING_PROVIDERS')
   })
 
   test('a provider with no secrets is refused', () => {
     // No BILLING_PROVIDERS set → all enabled, but secrets absent.
-    const r = resolveCreditPack({}, packWith({ stripe: 'price_starter' }), 'stripe')
+    const r = resolveCreditPack({}, packWith({ creem: 'prod_starter' }), 'creem')
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.reason).toContain('secrets')
   })
 
   test('a missing product id is refused and names the pack', () => {
-    const r = resolveCreditPack(SECRETS_ENV, packWith({ stripe: '' }), 'stripe')
+    const r = resolveCreditPack(SECRETS_ENV, packWith({ creem: '' }), 'creem')
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.reason).toContain('starter')
   })
@@ -187,8 +185,8 @@ describe('resolveCreditPack', () => {
   })
 
   test('a valid product id resolves', () => {
-    expect(resolveCreditPack(SECRETS_ENV, packWith({ stripe: 'price_starter' }), 'stripe'))
-      .toEqual({ ok: true, productId: 'price_starter' })
+    expect(resolveCreditPack(SECRETS_ENV, packWith({ creem: 'prod_starter' }), 'creem'))
+      .toEqual({ ok: true, productId: 'prod_starter' })
   })
 })
 
@@ -210,15 +208,15 @@ describe('constants and pack helpers', () => {
 
   test('packForProduct maps configured product ids back to packs', () => {
     const pack = creditPacks.find((p) => p.id === 'growth')!
-    const original = pack.productIds.stripe
-    pack.productIds.stripe = 'price_growth'
+    const original = pack.productIds.creem
+    pack.productIds.creem = 'prod_growth'
     try {
-      expect(packForProduct('stripe', 'price_growth')).toBe(pack)
+      expect(packForProduct('creem', 'prod_growth')).toBe(pack)
     } finally {
-      pack.productIds.stripe = original
+      pack.productIds.creem = original
     }
-    expect(packForProduct('stripe', 'unknown')).toBeUndefined()
-    expect(packForProduct('stripe', null)).toBeUndefined()
+    expect(packForProduct('creem', 'unknown')).toBeUndefined()
+    expect(packForProduct('creem', null)).toBeUndefined()
   })
 
   test('configuredPackProviders reflects empty shipped config', () => {

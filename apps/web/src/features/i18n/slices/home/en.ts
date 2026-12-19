@@ -25,7 +25,7 @@ export const en = {
     f1Title: 'Authentication',
     f1Body: 'Email + social login, email verification, and sessions on D1 — via better-auth.',
     f2Title: 'Billing',
-    f2Body: 'Stripe subscriptions and a one-time lifetime purchase, with idempotent webhooks.',
+    f2Body: 'Subscriptions and a one-time lifetime purchase, with idempotent webhooks.',
     f3Title: 'Admin console',
     f3Body: 'Roles, ban, impersonation, and a dashboard built on real data.',
     f4Title: 'Storage',

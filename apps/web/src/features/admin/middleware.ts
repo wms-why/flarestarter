@@ -73,5 +73,5 @@ export const getAdminUsersFn = createServerFn({ method: 'GET' })
     sortDir: clampSortDir(d?.sortDir),
   }))
   .handler(async ({ data }): Promise<{ rows: AdminUserRow[]; total: number }> =>
-    getAdminUsers(createDb(env.DB), env.STRIPE_SECRET_KEY, data),
+    getAdminUsers(createDb(env.DB), data),
   )

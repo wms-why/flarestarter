@@ -2,7 +2,7 @@
 title: "计费与订阅"
 ---
 
-五种支付服务商(Stripe / Waffo / Creem / PayPal / Dodo Payments)可任意组合启停,档位与商品 ID 全部收敛在一个配置文件里,webhook 幂等落库、套餐门控、扣款失败(dunning)站内提示。本页讲**档位配置**、**支付商开关**、**webhook 处理**与**权益模型**。
+四种支付服务商(Waffo / Creem / PayPal / Dodo Payments)可任意组合启停,档位与商品 ID 全部收敛在一个配置文件里,webhook 幂等落库、套餐门控、扣款失败(dunning)站内提示。本页讲**档位配置**、**支付商开关**、**webhook 处理**与**权益模型**。
 
 ## 一个文件决定全部:`features/billing/plans.config.ts`
 
@@ -15,7 +15,7 @@ export const planTiers = [
     name: { en: 'Pro', zh: 'Pro' },
     summary: { ... },
     featured: true,
-    monthly: { amountUsd: 9,  productIds: { stripe: 'price_…', waffo: 'PROD_…', creem: 'prod_…', paypal: 'P-…', dodo: 'pdt_…' } },
+    monthly: { amountUsd: 9,  productIds: { waffo: 'PROD_…', creem: 'prod_…', paypal: 'P-…', dodo: 'pdt_…' } },
     yearly:  { amountUsd: 90, productIds: { ... } },
     bullets: [
       { text: { en: 'Everything in the Free tier', zh: '免费版的全部功能' }, enabled: true },
@@ -30,24 +30,23 @@ export const planTiers = [
 - **`productIds` 的空串 = 该服务商在这个档位/周期上没有商品**,结账页不会出现它的按钮。这不是错误。
 - **PayPal 的商品 ID 必须以 `P-` 开头**(订阅计划 ID)。不带前缀会让适配器静默降级成一次性订单并被 PayPal 拒绝,所以 `startCheckout` 显式校验并报错。
 - **`bullets[].enabled: false` = 尚未上线**。定价页灰显展示;**结账页把它们单独列在「已公布,尚未上线」区块**,不混进「这笔订单包含」——订单页不该承诺还没上线的东西。
-- 旧的 `STRIPE_PRICE_PRO_*` 变量已移除。商品 ID 本来就要下发到收银台,不是密钥;和档位放在一起才能一眼看清「谁能在哪儿买什么」。
+- 商品 ID 本来就要下发到收银台,不是密钥;和档位放在一起才能一眼看清「谁能在哪儿买什么」。
 
 ## 支付服务商与开关
 
 `BILLING_PROVIDERS` 是唯一的启停开关,非密钥 `wrangler.jsonc#vars`:
 
 ```
-BILLING_PROVIDERS=stripe,waffo
+BILLING_PROVIDERS=waffo,creem
 ```
 
 - **未设置或为空 = 各家全开**,但每家仍各自受密钥门控。这样「配了 Creem 密钥却忘了配开关」不会静默失效;真正关闭某一家,就把它的 id 从列表里删掉。
-- 注意区分两个概念:定价页的 **logo 条**只反映开关(「我们接受哪些支付方式」),而**结账页的按钮**是开关 ∩ 密钥 ∩ 商品 ID 三者交集(「现在点什么真能付」)。所以全新克隆的部署会在 logo 条上看到全部五家、而在结账页看到零家——这是设计如此,填完 `plans.config.ts` 商品 ID 后即一致。
+- 注意区分两个概念:定价页的 **logo 条**只反映开关(「我们接受哪些支付方式」),而**结账页的按钮**是开关 ∩ 密钥 ∩ 商品 ID 三者交集(「现在点什么真能付」)。所以全新克隆的部署会在 logo 条上看到全部四家、而在结账页看到零家——这是设计如此,填完 `plans.config.ts` 商品 ID 后即一致。
 - 一个服务商要真正出现在结账页,必须同时满足三条:①在 `BILLING_PROVIDERS` 里 ②该家密钥齐全 ③`plans.config.ts` 里该档该周期的 `productIds[id]` 非空。
 - 判定只有一处:`providers/registry.ts` 的 `resolvePurchase(env, tier, interval, provider)`。**结账页渲染按钮和 `startCheckout` 建会话调用的是同一个函数**,所以「页面上能点的按钮」和「点了真能付」不可能不一致——包括 PayPal 的 `P-` 前缀校验,它同时作用在两条路径上(否则页面会画出一个必然报错的按钮)。`startCheckout` 仍是安全边界:客户端传来的 `provider` 会被重新判定一次。
 
 | 服务商 | 所需变量(全部 `wrangler secret put`) | 非密钥变量 |
 |---|---|---|
-| Stripe | `STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET` | — |
 | Waffo Pancake | `WAFFO_MERCHANT_ID`、`WAFFO_PRIVATE_KEY`(或 `WAFFO_PRIVATE_KEY_BASE64`)、`WAFFO_WEBHOOK_PUBLIC_KEY` | `WAFFO_ENV` |
 | Creem | `CREEM_API_KEY`、`CREEM_WEBHOOK_SECRET` | `CREEM_ENV` |
 | PayPal | `PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET`、`PAYPAL_WEBHOOK_ID` | `PAYPAL_ENV` |
@@ -68,7 +67,6 @@ BILLING_PROVIDERS=stripe,waffo
 
 | 服务商 | 回调 URL | 签名头 |
 |---|---|---|
-| Stripe | `/api/webhooks/stripe` | `stripe-signature` |
 | Waffo | `/api/webhooks/waffo` | `x-waffo-signature` |
 | Creem | `/api/webhooks/creem` | `creem-signature` |
 | PayPal | `/api/webhooks/paypal` | 5 个 `paypal-*` 头 |
@@ -81,13 +79,12 @@ BILLING_PROVIDERS=stripe,waffo
 - **Waffo / Creem / Dodo** 覆盖**原始字节**,所以路由必须先 `await request.text()` 再做任何解析。任何「先 parse 再序列化」的写法都会让签名校验假性失败——`webhook-handler.ts` 把这个顺序收敛到一处。
 - **Dodo** 用 Standard Webhooks:HMAC-SHA256 覆盖 `webhook-id.webhook-timestamp.原始 body`,签名头里可能并列多个 `v1,<base64>`(轮换密钥时旧密钥 24h 内仍有效),任意一个匹配即通过;时间戳偏移超过 5 分钟直接拒绝,否则一条泄露的投递可以被无限重放。同一套 header 里的 `webhook-id` 同时就是幂等键。
 - **PayPal** 的 RSA 签名需要 X.509 证书链,而 Workers 没有 `crypto.createVerify`,因此改为把投递转发到 PayPal 官方的 `verify-webhook-signature` 接口由它裁决。**该接口 5xx 时路由回 502**(让 PayPal 重投),签名判定失败回 400——两者混为一谈会静默丢掉真实付款事件。
-- **Stripe** 也走同一个 `createWebhookHandler('stripe')`:SDK 用 `stripe-signature` 头对原始 body 验签,翻译成领域事件后与其它厂商走同一条路。
 
 ### 归属用户:多数厂商没有可预建的 customer id
 
-Stripe / Dodo / Creem 允许预创建 customer（Dodo 预建是为了开客户门户：门户 session 按 customer 开；Creem 结账时才建 customer，所以改为按邮箱查回来再用）。但**归属从不依赖 customer id**——Waffo / Creem / PayPal / Dodo 的 webhook 都靠下单时写进 `metadata` 的 `userId` 回传(`applyDomainEvent` 优先按 `userId` 定位订阅行,其次按 `customerId`,都没有则忽略)。
+Dodo / Creem 允许预创建 customer（Dodo 预建是为了开客户门户：门户 session 按 customer 开；Creem 结账时才建 customer，所以改为按邮箱查回来再用）。但**归属从不依赖 customer id**——Waffo / Creem / PayPal / Dodo 的 webhook 都靠下单时写进 `metadata` 的 `userId` 回传(`applyDomainEvent` 优先按 `userId` 定位订阅行,其次按 `customerId`,都没有则忽略)。
 
-`subscription.provider` 记录该行属于哪一家,**webhook 到达时会核对**:不属于本厂商的事件一律忽略。否则用户在 waffo 重新付费后,一条几小时前迟到的旧 Stripe 事件会把新订阅降级。
+`subscription.provider` 记录该行属于哪一家,**webhook 到达时会核对**:不属于本厂商的事件一律忽略。否则用户在 waffo 重新付费后,一条几小时前迟到的旧 Dodo 事件会把新订阅降级。
 
 幂等键写作 `${providerId}:${eventId}`,各家的事件 ID 因此不会互相吞掉重投。
 
@@ -106,14 +103,14 @@ Stripe / Dodo / Creem 允许预创建 customer（Dodo 预建是为了开客户�
 
 **已知取舍**:若 webhook 丢失(例如验签 400 这类不会被重投的情况),行会停在 `canceling`。这是刻意的——停在 `canceling` 用户看得见并会重试;停在 `active` 则会静默地继续扣费。
 
-另外 **`canceling` 仍然算有效权益**:期末生效型厂商(Creem 的 scheduled_cancel、Stripe 的 `cancel_at_period_end`、Dodo 的 `cancel_at_next_billing_date`)表示「已付费周期结束前仍然可用」。如果把 `canceling` 排除在有效状态外,一个刚点了取消的用户会在周期结束前立刻失去已付费的权益。
+另外 **`canceling` 仍然算有效权益**:期末生效型厂商(Creem 的 scheduled_cancel、Dodo 的 `cancel_at_next_billing_date`)表示「已付费周期结束前仍然可用」。如果把 `canceling` 排除在有效状态外,一个刚点了取消的用户会在周期结束前立刻失去已付费的权益。
 
 ## 权益模型(`entitlement.ts`)
 
 `getEntitlement()` 返回 `Entitlement`:`{ plan, status, isActive, currentPeriodEnd, lifetime, paymentFailed, provider }`。
 
 - `plan`:`free` | `pro` | `enterprise`。`isAtLeastTier(plan, 'pro')` 做门控(企业版天然过 Pro 门);`role === 'admin'` 直接放行。功能门控用 `hasProAccess(role, ent)`,计费 UI 保持用 `ent.plan` 反映真实订阅。
-- `provider`:决定账户页显示「管理订阅」(Stripe / Dodo / Creem 客户门户)还是「取消订阅」(Waffo / PayPal 站内取消),并按 `cancelMode` 提示**期末生效**还是**立即生效**——Stripe / Creem / Dodo 是期末;Waffo / PayPal 当场生效(Waffo 其实有 `scheduledCancelAt`,但要在 Waffo 侧联系技术支持开启,我们没开;PayPal 的 API 根本没有这个选项)。Waffo 的托管管理页属于它的**收单**产品(`/api/v1/subscription/*`),而本适配器接的是 Pancake(`api.waffo.ai`,GraphQL 只读、无 manage 动作),两者凭据与接口都不通——理由记在 `providers/catalog.ts` 的 waffo 条目里。
+- `provider`:决定账户页显示「管理订阅」(Dodo / Creem 客户门户)还是「取消订阅」(Waffo / PayPal 站内取消),并按 `cancelMode` 提示**期末生效**还是**立即生效**——Creem / Dodo 是期末;Waffo / PayPal 当场生效(Waffo 其实有 `scheduledCancelAt`,但要在 Waffo 侧联系技术支持开启,我们没开;PayPal 的 API 根本没有这个选项)。Waffo 的托管管理页属于它的**收单**产品(`/api/v1/subscription/*`),而本适配器接的是 Pancake(`api.waffo.ai`,GraphQL 只读、无 manage 动作),两者凭据与接口都不通——理由记在 `providers/catalog.ts` 的 waffo 条目里。
 - `lifetime`:一次性买断优先于一切 status。**当前 `startCheckout` 只开订阅模式**,所以一次性订单的 UI 入口还不存在;`lifetime` 列、`purchase.completed` / `purchase.refunded` 事件与对应逻辑保留着,是为存量数据和将来开放一次性商品准备的。⚠️ PayPal 的一次性分支目前**不可用**(`purchase.completed` 记的是 `related_ids.order_id`,而退款事件不带该字段,退款无法精确匹配),所以上架一次性商品前需要先补这条。
 - `paymentFailed`:续费扣款失败的**站内信号**(见下文)。
 
